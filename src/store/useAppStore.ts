@@ -12,6 +12,7 @@ interface UserProfile {
   profilePicture?: string;
   role?: string;
   apexPlan?: string;
+  apexPlanExpiresAt?: string;
   portfolioInvested?: number;
   portfolioReturns?: number;
 }

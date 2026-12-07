@@ -34,7 +34,7 @@ export default function AcademyPage() {
     } catch (e: any) { setError(e.response?.data?.error || 'Enrollment could not be started.'); setBusy(false); }
   }
   return <main className="pb-24">
-    <header className="flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3"><Link href="/" aria-label="Home"><i className="fas fa-arrow-left" /></Link><h1 className="text-lg font-black">APEX Academy</h1><button title="Refresh academy" aria-label="Refresh academy" onClick={() => void refresh()}><i className="fas fa-rotate-right" /></button></header>
+    <header className="flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))]"><Link href="/" aria-label="Home"><i className="fas fa-arrow-left" /></Link><h1 className="text-lg font-black">APEX Academy</h1><button title="Refresh academy" aria-label="Refresh academy" onClick={() => void refresh()}><i className="fas fa-rotate-right" /></button></header>
     {error && <p role="alert" className="px-4 py-3 text-xs text-red-700">{error}</p>}
     <AcademyOfferings />
     <section className="px-4 py-4"><h2 className="mb-3 text-xs font-bold uppercase text-gray-500">My Courses</h2>{loaded && !enrollments.length && <p className="text-xs text-gray-500">No course enrollments yet.</p>}{enrollments.map(item => <a key={item._id} href={item.accessUrl} target="_blank" rel="noopener noreferrer" className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-gray-100 bg-white p-3 text-sm font-bold">{item.title}<i className="fas fa-arrow-up-right-from-square" /></a>)}</section>

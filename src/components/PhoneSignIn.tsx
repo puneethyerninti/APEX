@@ -31,6 +31,7 @@ export default function PhoneSignIn({ adminPortal = false }: { adminPortal?: boo
     new RecaptchaVerifier(auth, container.current!, { size: 'invisible' })));
   const clearVerifier = () => { verifier.current?.clear(); verifier.current = null; };
   useEffect(() => { void warmAuthBackend(); }, []);
+  useEffect(() => { if (!adminPortal && container.current) void recaptcha().prepare(); }, [adminPortal]);
   useEffect(() => () => { generation.current++; clearVerifier(); }, []);
   useEffect(() => {
     const tick = () => setRemaining(resendSeconds(deadline));
@@ -76,7 +77,7 @@ export default function PhoneSignIn({ adminPortal = false }: { adminPortal?: boo
   const registration = session.registrationRequired && !adminPortal;
   const field = 'w-full bg-[#F4F6FB] border border-gray-200 rounded-xl py-3.5 px-4 text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#6C3FC5]/30';
   const button = 'w-full bg-[#6C3FC5] text-white font-bold py-3.5 rounded-xl hover:bg-[#5a34a8] disabled:opacity-50 transition-colors';
-  return <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 relative">
+  return <div className="min-h-screen flex flex-col items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] sm:p-6 relative">
     <div ref={container} />
     <div className="absolute top-0 w-full h-64 hero-gradient rounded-b-[40px] shadow-sm pointer-events-none" />
     <div className="w-full max-w-sm z-10 bg-white rounded-3xl shadow-xl p-6 sm:p-8">
@@ -102,7 +103,7 @@ export default function PhoneSignIn({ adminPortal = false }: { adminPortal?: boo
         <p className="text-xs text-center text-gray-500">OTP sent to +91 {phone}</p>
         <label htmlFor="login-otp" className="block text-xs font-bold text-gray-700">Enter OTP</label>
         <input ref={otpInput} id="login-otp" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" aria-label="Six-digit OTP" className={field + ' text-center text-xl'} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} disabled={busy || otpVerified || session.isLoading} required />
-        {otpVerified ? <button type="button" className={button} disabled={session.isLoading} onClick={session.retrySession}>{session.isLoading ? 'Signing in...' : 'Continue'}</button> : <button className={button} disabled={otp.length !== 6 || busy || session.isLoading}>{busy ? 'Checking OTP...' : 'Verify & Continue'}</button>}
+        {otpVerified ? <button type="button" className={button} disabled={session.isLoading} onClick={session.retrySession}>{session.isLoading ? 'Completing Sign-In...' : session.error ? 'Retry Sign-In' : 'Continue'}</button> : <button className={button} disabled={otp.length !== 6 || busy || session.isLoading}>{busy ? 'Checking OTP...' : 'Verify & Continue'}</button>}
         <div className="flex justify-between gap-3 text-xs font-semibold">
           <button type="button" onClick={() => void changeNumber()} disabled={busy || session.isLoading} className="text-gray-500">Change Number</button>
           {!otpVerified && <button type="button" onClick={() => void sendOtp()} disabled={remaining > 0 || busy} className="text-[#6C3FC5] disabled:text-gray-400">{remaining ? `Resend in ${remaining}s` : 'Resend OTP'}</button>}

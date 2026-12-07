@@ -33,7 +33,7 @@ export default function Home() {
         const handlePaymentSuccess = (e: Event) => {
             const customEvent = e as CustomEvent;
             if (customEvent.detail?.type === 'apex_plan') {
-                updateUserProfile({ apexPlan: customEvent.detail.plan });
+                updateUserProfile({ apexPlan: customEvent.detail.plan, isPremium: true });
                 window.dispatchEvent(new CustomEvent('showToast', { detail: { message: `Successfully upgraded to ${customEvent.detail.plan}!`, type: 'success' } }));
             }
         };
@@ -125,6 +125,12 @@ export default function Home() {
 
         // 4. Scroll Reveal
         const revealEls = document.querySelectorAll('.reveal-up, .reveal-left, .reveal-right, .reveal-zoom');
+        revealEls.forEach(el => {
+            const rect = el.getBoundingClientRect();
+            if (rect.top < window.innerHeight + 60) {
+                el.classList.add('reveal-active');
+            }
+        });
         const observer = new IntersectionObserver((entries, obs) => {
             entries.forEach(entry => {
                 if (entry.isIntersecting) {
@@ -132,8 +138,10 @@ export default function Home() {
                     obs.unobserve(entry.target);
                 }
             });
-        }, { threshold: 0.07, rootMargin: '0px 0px -30px 0px' });
-        revealEls.forEach(el => observer.observe(el));
+        }, { threshold: 0.01, rootMargin: '0px 0px 40px 0px' });
+        revealEls.forEach(el => {
+            if (!el.classList.contains('reveal-active')) observer.observe(el);
+        });
 
         // Cleanup
         return () => {
@@ -141,7 +149,7 @@ export default function Home() {
             if (primeTimer) clearInterval(primeTimer);
             observer.disconnect();
         };
-    }, []);
+    }, [digitalPurchases]);
 
     return (
         <>
@@ -302,12 +310,12 @@ export default function Home() {
                         <span className="text-[9px] font-bold text-gray-600 tracking-tight">Jobs</span>
                     </Link>
                     {/* 8: Utility (Coming Soon) */}
-                    <button onClick={() => window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Utility Services Coming Soon!', type: 'info' } }))} className="flex flex-col items-center flex-shrink-0 text-center gap-1 group">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-slate-500 to-gray-600 text-white flex items-center justify-center text-sm shadow-sm hover:scale-105 active:scale-95 transition-transform">
+                    <Link href="/utility" className="flex flex-col items-center flex-shrink-0 text-center gap-1 group">
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-slate-600 to-gray-800 text-white flex items-center justify-center text-sm shadow-sm hover:scale-105 active:scale-95 transition-transform">
                             <i className="fa-solid fa-bolt"></i>
                         </div>
                         <span className="text-[9px] font-bold text-gray-600 tracking-tight text-center leading-tight">Utility<br />Services</span>
-                    </button>
+                    </Link>
 
                 </div>
 
@@ -562,11 +570,28 @@ export default function Home() {
 
 
                 {/* ═══ 4. APEX PRIME SUBSCRIPTION ═══ */}
+                {!digitalPurchases && (user?.isPremium || (user?.apexPlan && user.apexPlan !== 'Free')) && (
+                  <section id="prime" className="py-4 px-4 bg-[#F4F6FB] border-b border-gray-100">
+                    <div className="rounded-2xl p-4 text-white flex items-center justify-between shadow-sm" style={{ background: "linear-gradient(135deg,#1E0E4B,#3B1E8E)" }}>
+                      <div>
+                        <span className="text-[9px] font-black text-yellow-300 uppercase tracking-widest block">Active Membership</span>
+                        <p className="text-base font-black">{user?.apexPlan || 'APEX Prime'}</p>
+                        {user?.apexPlanExpiresAt && <p className="text-[10px] text-purple-200">Valid until {new Date(user.apexPlanExpiresAt).toLocaleDateString()}</p>}
+                      </div>
+                      <i className="fa-solid fa-crown text-yellow-400 text-xl"></i>
+                    </div>
+                  </section>
+                )}
                 {digitalPurchases && <section id="prime" className="py-6 bg-[#F4F6FB] border-b border-gray-100">
                     <div className="px-4">
                         <div className="flex items-center justify-between mb-4.5 reveal-up">
                             <div>
                                 <h2 className="text-xs font-black text-gray-400 uppercase tracking-wider">Prime Plans</h2>
+                                {user?.isPremium && user?.apexPlan && user.apexPlan !== 'Free' && (
+                                  <p className="text-[10px] font-bold text-apex-purple mt-0.5">
+                                    Active: {user.apexPlan}{user.apexPlanExpiresAt ? ` (until ${new Date(user.apexPlanExpiresAt).toLocaleDateString()})` : ''}
+                                  </p>
+                                )}
                             </div>
                             <a href="#prime-carousel-track" className="text-apex-purple font-bold text-[10px] hover:underline uppercase tracking-wide">Compare</a>
                         </div>
@@ -574,24 +599,28 @@ export default function Home() {
                         {/* Swipeable Cards */}
                         <div className="flex gap-3 overflow-x-auto scrollbar-none pb-1" id="prime-carousel-track">
                             {/* FREE */}
-                            <div className="plan-card bg-white p-4 w-48 flex-shrink-0 flex flex-col shadow-xs reveal-zoom delay-100">
+                            <div className={`plan-card bg-white p-4 w-48 flex-shrink-0 flex flex-col shadow-xs reveal-zoom delay-100 ${(!user?.isPremium && (!user?.apexPlan || user.apexPlan === 'Free')) ? 'border-gray-300' : ''}`}>
                                 <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 block">Free</span>
                                 <div className="text-xl font-black text-gray-900">₹0 <span className="text-[9px] text-gray-400 font-normal">Forever</span></div>
                                 <ul className="space-y-1.5 my-3 flex-1">
                                     <li className="flex items-center gap-1.5 text-[10px] text-gray-600"><i className="fa-solid fa-check text-green-500 w-3 text-center"></i>Basic services</li>
                                     <li className="flex items-center gap-1.5 text-[10px] text-gray-600"><i className="fa-solid fa-check text-green-500 w-3 text-center"></i>Standard Support</li>
                                 </ul>
-                                <button className="w-full border border-gray-200 text-gray-500 font-bold py-1.5 rounded-lg text-[10px] transition-colors bg-gray-50">Current Plan</button>
+                                <button disabled className="w-full border border-gray-200 text-gray-500 font-bold py-1.5 rounded-lg text-[10px] transition-colors bg-gray-50">
+                                  {(!user?.isPremium && (!user?.apexPlan || user.apexPlan === 'Free')) ? 'Current Plan' : 'Base Tier'}
+                                </button>
                             </div>
                             {/* APEX PLUS */}
-                            <div className="plan-card bg-white p-4 w-48 flex-shrink-0 flex flex-col shadow-xs reveal-zoom delay-200">
+                            <div className={`plan-card bg-white p-4 w-48 flex-shrink-0 flex flex-col shadow-xs reveal-zoom delay-200 ${user?.isPremium && user?.apexPlan === 'APEX Plus' ? 'border-apex-purple' : ''}`}>
                                 <span className="text-[9px] font-black text-apex-purple uppercase tracking-widest mb-1 block">APEX Plus</span>
                                 <div className="text-xl font-black text-gray-900">₹99 <span className="text-[9px] text-gray-400 font-normal">/month</span></div>
                                 <ul className="space-y-1.5 my-3 flex-1">
                                     <li className="flex items-center gap-1.5 text-[10px] text-gray-600"><i className="fa-solid fa-check text-apex-purple w-3 text-center"></i>Priority Support</li>
                                     <li className="flex items-center gap-1.5 text-[10px] text-gray-600"><i className="fa-solid fa-check text-apex-purple w-3 text-center"></i>Exclusive Offers</li>
                                 </ul>
-                                <button onClick={() => triggerPrimeCheckout('APEX Plus', '₹99')} className="w-full bg-apex-purple text-white font-bold py-1.5 rounded-lg text-[10px] hover:bg-purple-700 transition-colors shadow-xs">Upgrade</button>
+                                <button onClick={() => triggerPrimeCheckout('APEX Plus', '₹99')} className="w-full bg-apex-purple text-white font-bold py-1.5 rounded-lg text-[10px] hover:bg-purple-700 transition-colors shadow-xs">
+                                  {user?.isPremium && user?.apexPlan === 'APEX Plus' ? 'Extend 1 Month' : 'Upgrade'}
+                                </button>
                             </div>
                             {/* APEX PRIME */}
                             <div className="plan-card popular p-4 w-48 flex-shrink-0 flex flex-col text-white reveal-zoom delay-300" style={{ background: "linear-gradient(135deg,#1E0E4B,#3B1E8E)" }}>
@@ -606,7 +635,9 @@ export default function Home() {
                                     <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>VIP Support</li>
                                     <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>Highest Rewards</li>
                                 </ul>
-                                <button onClick={() => triggerPrimeCheckout('APEX Prime', '₹299')} className="w-full bg-gradient-to-r from-yellow-400 to-orange-400 text-gray-900 font-black py-1.5 rounded-lg text-[10px] hover:from-yellow-300 hover:to-orange-300 transition-colors shadow-xs">Get Prime</button>
+                                <button onClick={() => triggerPrimeCheckout('APEX Prime', '₹299')} className="w-full bg-gradient-to-r from-yellow-400 to-orange-400 text-gray-900 font-black py-1.5 rounded-lg text-[10px] hover:from-yellow-300 hover:to-orange-300 transition-colors shadow-xs">
+                                  {user?.isPremium && user?.apexPlan === 'APEX Prime' ? 'Extend Prime' : 'Get Prime'}
+                                </button>
                             </div>
                         </div>
                     </div>

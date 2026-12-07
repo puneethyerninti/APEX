@@ -117,7 +117,7 @@ export default function MatrimonyChat({ uid, profile, socket, onClose }: { uid: 
   }
 
   return <div role="dialog" aria-label="Conversation" aria-modal="true" className="fixed inset-0 z-50 flex flex-col bg-[#F4F6FB]">
-    <header className="flex shrink-0 items-center justify-between border-b border-gray-100 bg-white px-4 py-3">
+    <header className="flex shrink-0 items-center justify-between border-b border-gray-100 bg-white px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))]">
       <div className="min-w-0"><h2 className="truncate text-sm font-bold">{profile.user?.name || 'APEX Member'}</h2><p className="text-[11px] text-gray-500">{profile.location}</p></div>
       <div className="flex"><MemberSafety userId={other} onBlocked={onClose} /><button disabled={sending} onClick={onClose} aria-label="Close chat" title="Close chat" className="h-10 w-10 shrink-0 rounded-full text-gray-500 disabled:opacity-40"><i className="fas fa-times" /></button></div>
     </header>

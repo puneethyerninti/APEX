@@ -31,7 +31,7 @@ export default function MapboxSearch({ placeholder, value, onChange, onSelect, c
       if (!token) return;
 
       try {
-        const response = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(value)}.json?access_token=${token}&autocomplete=true&limit=5&bbox=83.10,17.50,83.45,17.95`, { signal: controller.signal });
+        const response = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(value)}.json?access_token=${token}&autocomplete=true&limit=5&bbox=82.98,17.45,83.55,18.05`, { signal: controller.signal });
         const data = await response.json();
         if (!controller.signal.aborted && data.features) {
           setSuggestions(data.features);

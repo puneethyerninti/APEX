@@ -38,7 +38,7 @@ test('admin denial, provider failures and malformed approvals never create reCAP
 });
 test('eligible admin requests SMS only after an explicit backend approval', async () => {
   const { request, calls } = fixture(); assert.equal(await request(), 'confirmation');
-  assert.deepEqual(calls.checks, [['https://backend.example/api/user/admin-otp/eligibility', { phone: '+919999999999' }, { timeout: 10000 }]]);
+  assert.deepEqual(calls.checks, [['https://backend.example/api/user/admin-otp/eligibility', { phone: '+919999999999' }, { timeout: 45000 }]]);
   assert.deepEqual(calls.sms, [['firebase', '+919999999999', 'recaptcha']]); assert.equal(calls.verifiers, 1);
 });
 test('customer login remains phone-only and does not call admin eligibility', async () => {

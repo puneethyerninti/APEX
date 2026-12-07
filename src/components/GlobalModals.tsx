@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { api } from '@/services/api';
 import { loadRazorpay } from '@/services/razorpay';
 import { assertServiceCheckoutAllowed, digitalCheckoutCategories, digitalCheckoutUnavailable, usesNativeBilling } from '@/services/checkoutPolicy';
-// doc, setDoc removed as they are no longer used for profile
+import { applyApplicationSession, syncUserProfile } from '@/services/applicationSession';
 
 export default function GlobalModals() {
     const [modal, setModal] = useState<string | null>(null);
@@ -93,10 +93,14 @@ export default function GlobalModals() {
             setModal(null);
             return;
         }
+        if (!user?.uid) {
+            window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Please login before making a payment.', type: 'warning' } }));
+            setModal(null);
+            return;
+        }
         setCheckoutStep('processing');
         try {
-            if (user?.uid) {
-                const amtStr = modalData?.amount || '0';
+            const amtStr = modalData?.amount || '0';
                 const numericAmt = parseInt(amtStr.toString().replace(/[^0-9]/g, ''), 10) || 0;
                 
                 const actualCategory = checkoutCategory;
@@ -146,6 +150,8 @@ export default function GlobalModals() {
                                     const planName = modalData.plan?.replace('Matrimony ', '')?.replace(' Plan', '');
                                     window.dispatchEvent(new CustomEvent('paymentSuccess', { detail: { type: 'matrimony', plan: planName } }));
                                 } else if (returnedCategory === 'subscription') {
+                                    const profileRes = await api.get('/user/profile').catch(() => null);
+                                    if (profileRes?.data?._id) syncUserProfile(profileRes.data);
                                     window.dispatchEvent(new CustomEvent('paymentSuccess', { detail: { type: 'apex_plan', plan: modalData.plan } }));
                                 } else if (returnedCategory === 'travel_booking') {
                                     window.dispatchEvent(new CustomEvent('paymentSuccess', { detail: { type: 'travel_booking', data: verifyRes.data.fulfillmentData } }));
@@ -158,9 +164,10 @@ export default function GlobalModals() {
                                 }
                                 setModal(null);
                             }
-                        } catch (e) {
+                        } catch (e: any) {
                             console.error("Verification failed", e);
-                            window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Payment verification failed', type: 'error' } }));
+                            const msg = e?.response?.data?.error || e?.message || 'Payment verification failed';
+                            window.dispatchEvent(new CustomEvent('showToast', { detail: { message: msg, type: 'warning' } }));
                             setCheckoutStep('methods');
                         }
                     },
@@ -180,10 +187,10 @@ export default function GlobalModals() {
                 
                 const rzp = new RazorpayCheckout(options);
                 rzp.open();
-            }
-        } catch (e) {
+        } catch (e: any) {
             console.error("Failed to initialize payment", e);
-            window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Failed to initialize payment', type: 'error' } }));
+            const msg = e?.response?.data?.error || e?.message || 'Failed to initialize payment';
+            window.dispatchEvent(new CustomEvent('showToast', { detail: { message: msg, type: 'warning' } }));
             setCheckoutStep('methods');
         }
     };
@@ -250,7 +257,11 @@ export default function GlobalModals() {
                                 <div>
                                     <h3 className="font-black text-lg text-gray-900">{user?.name || (user?.phone || 'Guest')}</h3>
                                     <p className="text-[10px] text-gray-500">{user?.phone || 'No phone number'}</p>
-                                    {user?.isPremium && <span className="mt-1 inline-block bg-green-100 text-green-700 text-[8px] font-black px-2 py-0.5 rounded uppercase tracking-wider">Premium Member</span>}
+                                    {(user?.isPremium || (user?.apexPlan && user.apexPlan !== 'Free')) && (
+                                      <span className="mt-1 inline-block bg-green-100 text-green-700 text-[9px] font-black px-2 py-0.5 rounded uppercase tracking-wider">
+                                        {user?.apexPlan || 'Premium Member'}{user?.apexPlanExpiresAt ? ` · Until ${new Date(user.apexPlanExpiresAt).toLocaleDateString()}` : ''}
+                                      </span>
+                                    )}
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 gap-3 mt-2">

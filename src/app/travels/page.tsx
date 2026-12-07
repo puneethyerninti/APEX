@@ -7,7 +7,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { useSocket } from '@/context/SocketContext';
 import { CabLocation, CabQuote, CabRide, cabError, payForCab } from '@/services/cabs';
 import MapboxSearch from '@/components/MapboxSearch';
-import { gpsAddress, movedMetres, reversePickup } from '@/services/geocoding';
+import { gpsAddress, reversePickup } from '@/services/geocoding';
+import { getCurrentGpsPosition } from '@/services/geolocation';
 const TravelsMap = dynamic(() => import('@/components/TravelsMap'), { ssr: false, loading: () => <div className="w-full h-full flex items-center justify-center bg-gray-100 text-gray-600" role="status">Loading map...</div> });
 const ArrowLeft = (_props: { size?: number }) => <i className="fa-solid fa-arrow-left" aria-hidden="true" />;
 const LocateFixed = (_props: { size?: number }) => <i className="fa-solid fa-location-crosshairs" aria-hidden="true" />;
@@ -29,27 +30,40 @@ export default function Page() {
   const [quoting, setQuoting] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<CabRide[] | null>(null);
-  const [driverLocation, setDriverLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [driverLocation, setDriverLocation] = useState<{ lat: number; lng: number; heading?: number } | null>(null);
   const [expanded, setExpanded] = useState(true);
   const [locating, setLocating] = useState(false);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
-  const gpsWatch = useRef<number | null>(null);
   const gpsRequest = useRef<AbortController | null>(null);
-  const gpsPoint = useRef<{ lat: number; lng: number } | null>(null);
   const gpsGeneration = useRef(0);
   const stopGps = () => {
     ++gpsGeneration.current;
-    if (gpsWatch.current !== null) navigator.geolocation?.clearWatch(gpsWatch.current);
-    gpsWatch.current = null; gpsRequest.current?.abort(); gpsPoint.current = null;
+    gpsRequest.current?.abort();
   };
   useEffect(() => () => stopGps(), []);
-  useEffect(() => { if (ride) { stopGps(); setLocating(false); setGpsAccuracy(null); } }, [ride?._id]);
+  useEffect(() => {
+    if (ride) {
+      stopGps(); setLocating(false); setGpsAccuracy(null);
+      if (['completed', 'cancelled'].includes(ride.status)) {
+        setDriverLocation(null);
+      } else if (ride.driverId?.currentLocation) {
+        setDriverLocation(ride.driverId.currentLocation);
+      }
+    } else {
+      setDriverLocation(null);
+    }
+  }, [ride?._id, ride?.status]);
   const rideRef = useRef<CabRide | null>(null);
   const rideRevision = useRef(0);
   const showRide = (next: CabRide | null) => {
     ++rideRevision.current;
     rideRef.current = next;
     setRide(next);
+    if (!next || ['completed', 'cancelled'].includes(next.status)) {
+      setDriverLocation(null);
+    } else if (next.driverId?.currentLocation) {
+      setDriverLocation(next.driverId.currentLocation);
+    }
   };
   const refresh = async () => {
     const revision = rideRevision.current;
@@ -73,7 +87,9 @@ export default function Page() {
     if (!socket) return;
     const update = () => void refresh();
     const location = (data: any) => {
-      if (data.rideId === rideRef.current?._id) setDriverLocation({ lat: data.lat, lng: data.lng });
+      if (data?.rideId === rideRef.current?._id && Number.isFinite(data.lat) && Number.isFinite(data.lng)) {
+        setDriverLocation({ lat: data.lat, lng: data.lng, heading: Number.isFinite(data.heading) ? data.heading : 0 });
+      }
     };
     socket.on('ride_status_update', update);
     socket.on('cab_payment_update', update);
@@ -105,19 +121,16 @@ export default function Page() {
     setBusy(true); setError('');
     try { await action(); } catch (e) { setError(cabError(e)); } finally { setBusy(false); }
   };
-  const locate = () => {
-    if (!navigator.geolocation) { setError('Location is unavailable. Select a pickup address.'); return; }
+  const locate = async () => {
     stopGps(); setError(''); setLocating(true); setPickup(null); setPickupText(''); setGpsAccuracy(null);
     const generation = gpsGeneration.current;
-    gpsWatch.current = navigator.geolocation.watchPosition(async position => {
+    try {
+      const p = await getCurrentGpsPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
       if (generation !== gpsGeneration.current) return;
-      const p = { lat: position.coords.latitude, lng: position.coords.longitude };
-      setGpsAccuracy(Math.round(position.coords.accuracy));
-      if (gpsPoint.current && movedMetres(gpsPoint.current, p) < 25) return;
-      gpsPoint.current = p;
-      gpsRequest.current?.abort();
-      const controller = new AbortController(); gpsRequest.current = controller;
-      setPickup(null); setPickupText(gpsAddress(p.lat, p.lng)); setLocating(true);
+      setGpsAccuracy(Math.round(p.accuracy));
+      const controller = new AbortController();
+      gpsRequest.current = controller;
+      setPickupText(gpsAddress(p.lat, p.lng));
       const timeout = setTimeout(() => controller.abort(), 10000);
       try {
         const resolved = await reversePickup(p.lat, p.lng, controller.signal);
@@ -125,24 +138,25 @@ export default function Page() {
         setPickup(resolved); setPickupText(resolved.address); setError('');
       } catch {
         if (generation !== gpsGeneration.current || gpsRequest.current !== controller) return;
-        setPickup({ lat: p.lat, lng: p.lng, address: `Current Location (${gpsAddress(p.lat, p.lng)})` });
-        setPickupText(`Current Location (${gpsAddress(p.lat, p.lng)})`);
+        const fallback = { lat: p.lat, lng: p.lng, address: `Current Location (${gpsAddress(p.lat, p.lng)})` };
+        setPickup(fallback);
+        setPickupText(fallback.address);
         setError('');
       } finally {
         clearTimeout(timeout);
         if (generation === gpsGeneration.current && gpsRequest.current === controller) setLocating(false);
       }
-    }, issue => {
+    } catch (issue: any) {
       if (generation !== gpsGeneration.current) return;
-      stopGps(); setLocating(false);
-      setError(issue.code === 1 ? 'Location permission denied. Select a pickup address.' : 'GPS is unavailable. Try again or select a pickup address.');
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+      setLocating(false);
+      setError(issue?.message || 'GPS is unavailable. Try again or select a pickup address.');
+    }
   };
   const terminal = ride && ['completed', 'cancelled'].includes(ride.status);
   const paid = ride?.paymentStatus === 'paid';
   const labels: Record<string, string> = { searching: 'Finding a driver', accepted: 'Driver on the way', arrived: 'Driver arrived', in_progress: 'Trip in progress', completed: 'Trip completed', cancelled: 'Trip cancelled' };
-  return <main className="relative h-[calc(100dvh-80px)] min-h-[360px] w-full overflow-hidden bg-gray-100 md:h-screen">
-    <div className="absolute inset-0"><TravelsMap cabLocation={driverLocation || ride?.driverId?.currentLocation || null} userLocation={ride?.pickup || pickup} destination={ride?.dropoff || dropoff} routeGeometry={ride?.path || quote?.path} /></div>
+  return <main className="relative h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom,0px))] min-h-[360px] w-full overflow-hidden bg-gray-100 md:h-screen">
+    <div className="absolute inset-0"><TravelsMap cabLocation={driverLocation || ride?.driverId?.currentLocation || null} userLocation={ride?.pickup || pickup} destination={ride?.dropoff || dropoff} routeGeometry={ride?.path || quote?.path} panelExpanded={expanded} /></div>
     <header className="absolute inset-x-0 top-0 z-20 flex items-center gap-3 border-b border-gray-100 bg-white/95 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] shadow-sm">
       <Link href="/" aria-label="Home" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><ArrowLeft size={22} /></Link><div className="flex-1"><h1 className="text-lg font-black text-gray-900">APEX Cabs</h1><p className="text-xs text-gray-500">Visakhapatnam</p></div>
       <button className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-purple-50 text-purple-600" title="Trip history" aria-label="Trip history" onClick={() => void run(async () => { const { data } = await api.get('/travels/history'); setHistory(data.bookings); setExpanded(true); })}><History size={22} /></button>
@@ -171,9 +185,9 @@ export default function Page() {
         {terminal && (ride.status === 'cancelled' || paid) && <button className="border rounded-lg p-3 w-full" onClick={() => { showRide(null); setDriverLocation(null); setPickup(null); setDropoff(null); setPickupText(''); setDropoffText(''); }}>Book another cab</button>}
         <button className="inline-flex w-10 h-10 items-center justify-center" title="Refresh trip" aria-label="Refresh trip" onClick={() => void refresh()}><RefreshCw size={20} /></button>
       </> : <>
-        <div className="flex items-center gap-3"><MapboxSearch placeholder="Pickup in Visakhapatnam" value={pickupText} resolved={!!pickup || gpsAccuracy !== null} disabled={busy} onChange={value => { stopGps(); setLocating(false); setGpsAccuracy(null); setPickupText(value); setPickup(null); }} onSelect={setPickup} /><button className="inline-flex w-10 h-10 items-center justify-center shrink-0" disabled={busy || locating} title="Use current location" aria-label="Use current location" onClick={locate}><LocateFixed size={24} /></button></div>
+        <div className="flex items-center gap-3"><MapboxSearch placeholder="Pickup in Visakhapatnam" value={pickupText} resolved={!!pickup || gpsAccuracy !== null} disabled={busy} onChange={value => { stopGps(); setLocating(false); setGpsAccuracy(null); setPickupText(value); setPickup(null); }} onSelect={setPickup} /><button className="inline-flex w-10 h-10 items-center justify-center shrink-0 rounded-full bg-purple-50 text-purple-700" disabled={busy || locating} title="Use current location" aria-label="Use current location" onClick={() => void locate()}><LocateFixed size={24} /></button></div>
         {pickup && gpsAccuracy !== null && <p className="break-words text-xs text-gray-600">{pickup.address}</p>}
-        {(locating || gpsAccuracy !== null) && <p role="status" className="text-xs text-gray-500">{locating ? 'Finding your address...' : `Live GPS / accuracy about ${gpsAccuracy} m`}</p>}
+        {(locating || gpsAccuracy !== null) && <p role="status" className="text-xs text-gray-500">{locating ? 'Finding your address...' : `GPS locked / accuracy about ${gpsAccuracy} m`}</p>}
         <MapboxSearch placeholder="Destination in Visakhapatnam" value={dropoffText} resolved={!!dropoff} disabled={busy} onChange={value => { setDropoffText(value); setDropoff(null); }} onSelect={setDropoff} />
         <fieldset className="flex gap-3"><legend className="mb-2 text-xs font-bold text-gray-500">Choose Your Cab</legend>{(['mini', 'xl'] as const).map(type => <label className={'flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border-2 p-3 ' + (vehicle === type ? 'border-violet-500 bg-violet-50' : 'border-gray-100 bg-white')} key={type}><input className="sr-only" type="radio" name="vehicle" checked={vehicle === type} onChange={() => setVehicle(type)} /><i aria-hidden="true" className={'fas text-2xl ' + (type === 'mini' ? 'fa-car-side text-violet-600' : 'fa-taxi text-amber-500')} /><span className="min-w-0"><strong className="block text-sm text-gray-900">{type === 'mini' ? 'Mini' : 'XL'}</strong><span className="block text-xs text-gray-500">{quote ? 'INR ' + quote.fares[type] : 'Select a route'}</span></span></label>)}</fieldset>
         <fieldset className="grid grid-cols-2 gap-2 text-xs"><legend className="mb-2 text-xs font-bold text-gray-500">Payment</legend>{(['cash', 'online'] as const).map(type => <label className="flex items-center gap-2 rounded-lg bg-gray-50 p-3" key={type}><input type="radio" name="payment" checked={method === type} onChange={() => setMethod(type)} /><span>{type === 'cash' ? 'Cash to driver' : 'Online after trip'}</span></label>)}</fieldset>

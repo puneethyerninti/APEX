@@ -11,7 +11,7 @@ export async function requestPhoneOtp(phone: string, adminPortal: boolean,
     try {
       // Pre-login requests must not use the authenticated API interceptor.
       const { data } = await axios.post(api.defaults.baseURL + '/user/admin-otp/eligibility',
-        { phone: '+91' + phone }, { timeout: 10000 });
+        { phone: '+91' + phone }, { timeout: 45000 });
       if (data?.success !== true) throw { code: 'admin/not-authorized' };
     } catch (failure: any) {
       if (failure.code === 'admin/not-authorized' || failure.response?.status === 403) throw { code: 'admin/not-authorized' };

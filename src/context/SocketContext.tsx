@@ -25,8 +25,14 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(retry);
       retry = setTimeout(() => {
         void api.get('/user/profile').then(() => { if (!disposed) socketInstance?.connect(); }).catch(() => { if (!disposed) recoverSession(); });
-      }, 10000);
+      }, 2500);
     };
+    const onSessionUpdated = () => {
+      if (!disposed && socketInstance && !socketInstance.connected) {
+        socketInstance.connect();
+      }
+    };
+    window.addEventListener('apex-session-updated', onSessionUpdated);
 
     const connectWithAuth = async () => {
       if (!user) return; // Don't connect if not logged in
@@ -82,6 +88,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     return () => {
       disposed = true;
       clearTimeout(retry);
+      window.removeEventListener('apex-session-updated', onSessionUpdated);
       if (socketInstance) {
         socketInstance.disconnect();
       }

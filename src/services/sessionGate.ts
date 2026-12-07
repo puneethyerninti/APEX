@@ -1,7 +1,7 @@
 // One deadline covers Firebase initialization, token refresh and server verification.
 export function createSessionGate<T>(handlers: {
   loading: () => void; verified: (value: T) => void; anonymous: () => void; failed: (error: unknown) => void;
-}, timeoutMs = 35000) {
+}, timeoutMs = 65000) {
   let generation = 0;
   let disposed = false;
   let controller: AbortController | undefined;

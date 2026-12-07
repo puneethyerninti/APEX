@@ -4,7 +4,7 @@ import { APEX_TV_CHANNEL_URL, APEX_ACADEMY_CHANNEL_URL } from '@/config/apexPay'
 export default function ApexTv() {
   return (
     <div className="min-h-screen bg-[#F4F6FB] pb-20 text-gray-900">
-      <header className="border-b border-gray-100 bg-white">
+      <header className="border-b border-gray-100 bg-white pt-[env(safe-area-inset-top,0px)]">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
           <Link href="/" aria-label="Back to home" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-50 text-gray-600">
             <i aria-hidden="true" className="fa-solid fa-arrow-left" />

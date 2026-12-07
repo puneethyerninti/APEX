@@ -9,7 +9,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { usePushNotifications, getRegisteredPushToken, clearRegisteredPushToken, unregisterDevicePush } from '@/hooks/usePushNotifications';
 import { createSessionGate } from '@/services/sessionGate';
 import { resetSessionReadiness, settleSessionReadiness } from '@/services/sessionReadiness';
-import { applyApplicationSession, clearApplicationSession } from '@/services/applicationSession';
+import { applyApplicationSession, clearApplicationSession, syncUserProfile } from '@/services/applicationSession';
+import { warmAuthBackend } from '@/services/authPreparation';
 import { isProfileName } from '@/services/phoneSignIn';
 import { isPublicApexTvPath } from '@/config/apexPay';
 import { isPublicInformationPath } from '@/config/publicPaths';
@@ -35,7 +36,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const gateRef = useRef<ReturnType<typeof createSessionGate<any>> | null>(null);
   const identityRef = useRef<FirebaseUser | null>(null);
   const registering = useRef(false);
+  const lastProfileSync = useRef(0);
   usePushNotifications(isAuthenticated);
+
+  useEffect(() => {
+    void warmAuthBackend();
+  }, []);
+
   useEffect(() => {
     const recover = () => setRetry(value => value + 1);
     window.addEventListener('apex-session-invalid', recover);
@@ -47,7 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (signal.aborted || auth.currentUser?.uid !== identity.uid) throw new axios.CanceledError('Sign-in changed.');
     const { data } = await api.post('/user/session', {
       ...(name === undefined ? {} : { name }), intent: path.current === '/admin-login' ? 'admin' : 'user'
-    }, { headers: { Authorization: 'Bearer ' + proof }, signal, timeout: 30000 });
+    }, { headers: { Authorization: 'Bearer ' + proof }, signal, timeout: 60000 });
     if (auth.currentUser?.uid !== identity.uid) throw new axios.CanceledError('Sign-in changed.');
     if (data?.registrationRequired) {
       if (data.phone !== identity.phoneNumber || data.token || data.user) throw new Error('Invalid registration response.');
@@ -57,10 +64,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!error) return;
-    const recover = () => setRetry(value => value + 1);
-    window.addEventListener('online', recover); window.addEventListener('focus', recover);
-    return () => { window.removeEventListener('online', recover); window.removeEventListener('focus', recover); };
+    const recover = () => {
+      if (auth.currentUser && gateRef.current) {
+        void gateRef.current.verify(signal => exchange(auth.currentUser!, signal));
+      } else {
+        setRetry(value => value + 1);
+      }
+    };
+    const onFocus = () => {
+      if (!['/login', '/admin-login'].includes(path.current)) recover();
+    };
+    window.addEventListener('online', recover);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('online', recover);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [error]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const syncProfile = () => {
+      if (document.hidden || Date.now() - lastProfileSync.current < 60000) return;
+      lastProfileSync.current = Date.now();
+      const expectedUid = useAppStore.getState().user?.uid;
+      if (!expectedUid) return;
+      void api.get('/user/profile').then(({ data }) => {
+        if (data?._id && useAppStore.getState().user?.uid === expectedUid && data._id === expectedUid) {
+          syncUserProfile(data);
+        }
+      }).catch(() => {});
+    };
+    window.addEventListener('focus', syncProfile);
+    return () => window.removeEventListener('focus', syncProfile);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     resetSessionReadiness();
@@ -77,7 +114,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           clear(); setRegistrationPhone(data.phone); setError(''); settleSessionReadiness(false); return;
         }
         try {
-          applyApplicationSession(data); setRegistrationPhone(''); setAuthenticated(true); setLoading(false); setError(''); settleSessionReadiness(true);
+          applyApplicationSession(data);
+          lastProfileSync.current = Date.now();
+          setRegistrationPhone(''); setAuthenticated(true); setLoading(false); setError(''); settleSessionReadiness(true);
         } catch { clear(); setError('Unable to save sign-in on this device. Allow site storage and try again.'); settleSessionReadiness(false); }
       }
     });
@@ -111,6 +150,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     finally { registering.current = false; }
   };
 
+  const retrySession = () => {
+    const identity = auth.currentUser;
+    if (identity && gateRef.current) {
+      void gateRef.current.verify(signal => exchange(identity, signal));
+    } else {
+      setRetry(value => value + 1);
+    }
+  };
+
   const logout = async () => {
     let token: string | null = null;
     try { token = localStorage.getItem('apex_token'); } catch { /* Site storage may be unavailable. */ }
@@ -125,7 +173,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await revocation;
   };
   return <AuthContext.Provider value={{ isAuthenticated, isLoading, error, registrationRequired: !!registrationPhone, registrationPhone,
-    completeRegistration, retrySession: () => setRetry(value => value + 1), logout }}>
+    completeRegistration, retrySession, logout }}>
     {error && !['/login', '/admin-login'].includes(pathname) && !isPublicApexTvPath(pathname) && <div role="alert" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">Sign-in is temporarily unavailable. Your account and payments remain protected.</div>}
     {children}
   </AuthContext.Provider>;
