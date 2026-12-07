@@ -35,9 +35,9 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importStar(require("mongoose"));
 const EkoCacheSchema = new mongoose_1.Schema({
-    key: { type: String, required: true, unique: true, index: true },
+    key: { type: String, required: true, unique: true },
     data: { type: mongoose_1.Schema.Types.Mixed, required: true },
-    expiresAt: { type: Date, required: true, index: true }
+    expiresAt: { type: Date, required: true }
 }, { timestamps: true });
 EkoCacheSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 exports.default = mongoose_1.default.models.EkoCache || mongoose_1.default.model('EkoCache', EkoCacheSchema);

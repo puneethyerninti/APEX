@@ -16,6 +16,7 @@ const resend = new Resend(process.env.RESEND_API_KEY || 'mock_key');
 const publicProfile = (user: any) => ({
   _id: user._id, name: user.name, email: user.email?.endsWith('@apex.local') ? '' : user.email, phone: user.phone,
   profilePicture: user.profilePicture, role: user.role, walletBalance: user.walletBalance,
+  portfolioInvested: user.portfolioInvested || 0, portfolioReturns: user.portfolioReturns || 0,
   apexPlan: user.apexPlanExpiresAt && new Date(user.apexPlanExpiresAt).getTime() <= Date.now() ? 'Free' : user.apexPlan,
   apexPlanExpiresAt: user.apexPlanExpiresAt,
   isPremium: user.apexPlan !== 'Free' && (!user.apexPlanExpiresAt || new Date(user.apexPlanExpiresAt).getTime() > Date.now())

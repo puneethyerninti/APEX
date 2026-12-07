@@ -4,6 +4,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.refundUtilityTransaction = exports.markUtilityManualReview = exports.retryUtilityTransaction = exports.getUtilityTransactions = exports.broadcastMessage = exports.getAllLeads = exports.getAllCharityDonations = exports.updateStoreOrderStatus = exports.getAllStoreOrders = exports.completeTransaction = exports.updateUserWallet = exports.deleteEntity = exports.getAllTransactions = exports.getUsersList = exports.updateUserPortfolio = exports.updateApprovalStatus = exports.getPendingApprovals = exports.getDashboardStats = void 0;
+const AuthSession_1 = __importDefault(require("../models/AuthSession"));
+const MatrimonyPhoto_1 = __importDefault(require("../models/MatrimonyPhoto"));
 const User_1 = __importDefault(require("../models/User"));
 const Transaction_1 = __importDefault(require("../models/Transaction"));
 const Job_1 = __importDefault(require("../models/Job"));
@@ -171,7 +173,7 @@ const updateUserPortfolio = async (req, res) => {
 exports.updateUserPortfolio = updateUserPortfolio;
 const getUsersList = async (req, res) => {
     try {
-        const users = await User_1.default.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role createdAt');
+        const users = await User_1.default.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled vehicleDetails apexPlan apexPlanExpiresAt createdAt').sort({ createdAt: -1 });
         res.json({ users });
     }
     catch (error) {
@@ -201,8 +203,15 @@ const deleteEntity = async (req, res) => {
             await (0, matrimonyPhotos_1.deleteProfileWithPhotos)(String(id));
         else if (type === 'realty')
             await Property_1.default.findByIdAndDelete(id);
-        else if (type === 'user')
-            await User_1.default.findByIdAndDelete(id);
+        else if (type === 'user') {
+            await Promise.all([
+                AuthSession_1.default.deleteMany({ userId: id }),
+                MatrimonyProfile_1.default.deleteMany({ user: id }),
+                MatrimonyPhoto_1.default.deleteMany({ owner: id }),
+                User_1.default.findByIdAndDelete(id)
+            ]);
+            req.app.get('io')?.in('user_' + id).disconnectSockets(true);
+        }
         else
             return res.status(400).json({ error: 'Invalid entity type' });
         res.json({ message: `${type} deleted successfully` });
@@ -239,7 +248,20 @@ const completeTransaction = async (req, res) => {
         }
         transaction.status = 'completed';
         await transaction.save();
-        res.json({ success: true, message: 'Transaction manually marked as completed' });
+        let fulfillmentData = null;
+        if (!transaction.metadata?.fulfilled && transaction.category) {
+            try {
+                fulfillmentData = await (0, fulfillmentService_1.fulfillOrder)(transaction, req.app.get('io'));
+            }
+            catch (fulfillErr) {
+                return res.json({
+                    success: true,
+                    message: `Transaction marked completed, but automatic fulfillment reported: ${fulfillErr.message}`,
+                    fulfillmentError: fulfillErr.message
+                });
+            }
+        }
+        res.json({ success: true, message: 'Transaction manually marked as completed', fulfillmentData });
     }
     catch (error) {
         console.error('Error completing transaction manually:', error);

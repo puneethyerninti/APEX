@@ -10,9 +10,9 @@ export interface IEkoCache extends Document {
 
 const EkoCacheSchema = new Schema<IEkoCache>(
   {
-    key: { type: String, required: true, unique: true, index: true },
+    key: { type: String, required: true, unique: true },
     data: { type: Schema.Types.Mixed, required: true },
-    expiresAt: { type: Date, required: true, index: true }
+    expiresAt: { type: Date, required: true }
   },
   { timestamps: true }
 );

@@ -3,8 +3,8 @@ export const activeStatuses: ('searching' | 'accepted' | 'arrived' | 'in_progres
 export const validLocation = (location: any): boolean =>
   typeof location?.lat === 'number' && Number.isFinite(location.lat) &&
   typeof location?.lng === 'number' && Number.isFinite(location.lng) &&
-  location.lat >= 17.50 && location.lat <= 17.95 &&
-  location.lng >= 83.10 && location.lng <= 83.45;
+  location.lat >= 17.45 && location.lat <= 18.05 &&
+  location.lng >= 82.98 && location.lng <= 83.55;
 
 export const faresForDistance = (distance: number) => {
   if (!Number.isFinite(distance) || distance < 100 || distance > 150000) throw new Error('Unsupported route distance');

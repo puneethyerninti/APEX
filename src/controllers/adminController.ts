@@ -1,4 +1,6 @@
 import { Request, Response } from 'express';
+import AuthSession from '../models/AuthSession';
+import MatrimonyPhoto from '../models/MatrimonyPhoto';
 import User from '../models/User';
 import Transaction from '../models/Transaction';
 import Job from '../models/Job';
@@ -181,7 +183,7 @@ export const updateUserPortfolio = async (req: Request, res: Response) => {
 
 export const getUsersList = async (req: Request, res: Response) => {
   try {
-    const users = await User.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role createdAt');
+    const users = await User.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled vehicleDetails apexPlan apexPlanExpiresAt createdAt').sort({ createdAt: -1 });
     res.json({ users });
   } catch (error) {
     console.error(error);
@@ -207,7 +209,15 @@ export const deleteEntity = async (req: Request, res: Response) => {
     if (type === 'job') await Job.findByIdAndDelete(id);
     else if (type === 'profile') await deleteProfileWithPhotos(String(id));
     else if (type === 'realty') await Property.findByIdAndDelete(id);
-    else if (type === 'user') await User.findByIdAndDelete(id);
+    else if (type === 'user') {
+      await Promise.all([
+        AuthSession.deleteMany({ userId: id }),
+        MatrimonyProfile.deleteMany({ user: id }),
+        MatrimonyPhoto.deleteMany({ owner: id }),
+        User.findByIdAndDelete(id)
+      ]);
+      req.app.get('io')?.in('user_' + id).disconnectSockets(true);
+    }
     else return res.status(400).json({ error: 'Invalid entity type' });
 
     res.json({ message: `${type} deleted successfully` });
@@ -246,7 +256,19 @@ export const completeTransaction = async (req: Request, res: Response) => {
     transaction.status = 'completed';
     await transaction.save();
     
-    res.json({ success: true, message: 'Transaction manually marked as completed' });
+    let fulfillmentData: any = null;
+    if (!transaction.metadata?.fulfilled && transaction.category) {
+      try {
+        fulfillmentData = await fulfillOrder(transaction, req.app.get('io'));
+      } catch (fulfillErr: any) {
+        return res.json({
+          success: true,
+          message: `Transaction marked completed, but automatic fulfillment reported: ${fulfillErr.message}`,
+          fulfillmentError: fulfillErr.message
+        });
+      }
+    }
+    res.json({ success: true, message: 'Transaction manually marked as completed', fulfillmentData });
   } catch (error) {
     console.error('Error completing transaction manually:', error);
     res.status(500).json({ error: 'Server error' });

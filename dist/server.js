@@ -117,12 +117,14 @@ io.on('connection', (socket) => {
         try {
             if (socket.user?.role !== 'driver' || !(0, cabPolicy_1.validLocation)(data))
                 return;
+            const heading = Number.isFinite(data.heading) ? data.heading : 0;
+            const now = new Date();
+            void User_1.default.updateOne({ _id: socket.user.dbId }, { $set: { currentLocation: { lat: data.lat, lng: data.lng, heading, updatedAt: now } } }).catch(() => { });
             const ride = await Ride_1.default.findOne({ _id: data.rideId, driverId: socket.user.dbId, status: { $in: ['accepted', 'arrived', 'in_progress'] } });
             if (!ride)
                 return;
             io.to(`user_${ride.userId}`).emit('ride_location_update', {
-                rideId: ride._id, lat: data.lat, lng: data.lng,
-                heading: Number.isFinite(data.heading) ? data.heading : 0
+                rideId: ride._id, lat: data.lat, lng: data.lng, heading
             });
         }
         catch { /* Invalid or stale GPS updates are ignored. */ }
