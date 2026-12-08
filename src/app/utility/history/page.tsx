@@ -23,10 +23,17 @@ export default function UtilityHistoryPage() {
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
+        const userId = user?._id || user?.uid;
+        if (!userId) {
+            setHistory([]);
+            setError(null);
+            setLoading(false);
+            return;
+        }
         const fetchHistory = async () => {
-            if (!user) return;
+            setLoading(true);
+            setError(null);
             try {
-                const userId = user._id || user.uid;
                 const res = await api.get(`/utility/history/${userId}`);
                 setHistory(res.data.data || []);
             } catch (err: any) {
@@ -37,8 +44,8 @@ export default function UtilityHistoryPage() {
             }
         };
 
-        if (user) fetchHistory();
-    }, [user]);
+        void fetchHistory();
+    }, [user?._id, user?.uid]);
 
     const getStatusColor = (status: string) => {
         const s = status.toLowerCase();

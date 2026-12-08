@@ -549,7 +549,6 @@ export default function Home() {
                                                     {/* Dummy PAN Card Visual (Image spanning remaining 2 columns) */}
                                                     <div className="col-span-2 flex items-center justify-end pr-1">
                                                         <div className="relative w-[110px] aspect-[1.58] rounded-lg overflow-hidden border border-blue-300/30 shadow-lg">
-                                                            {/* eslint-disable-next-line @next/next/no-img-element */}
                                                             <img 
                                                                 src="/images/dummy-pan.jpg" 
                                                                 alt="Dummy PAN Card" 

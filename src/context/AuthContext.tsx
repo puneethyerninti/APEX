@@ -32,12 +32,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const role = useAppStore(state => state.user?.role);
-  const path = useRef(pathname); path.current = pathname;
+  const path = useRef(pathname);
   const gateRef = useRef<ReturnType<typeof createSessionGate<any>> | null>(null);
   const identityRef = useRef<FirebaseUser | null>(null);
   const registering = useRef(false);
   const lastProfileSync = useRef(0);
   usePushNotifications(isAuthenticated);
+
+  useEffect(() => {
+    path.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     void warmAuthBackend();

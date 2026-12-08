@@ -75,7 +75,12 @@ export default function MobileRechargePage() {
   const displayedPlans = activeCategory === 'All Plans' ? plans : plans.filter(p => p.category === activeCategory);
 
   const handleRecharge = async () => {
-    if (!user?.uid || !selectedPlan || mobileNumber.length !== 10 || !operatorCode) {
+    const uid = user?.uid || user?._id;
+    if (!uid) {
+        window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Please sign in before making a recharge', type: 'error' } }));
+        return;
+    }
+    if (!selectedPlan || mobileNumber.length !== 10 || !operatorCode) {
         window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Enter a valid 10-digit mobile number', type: 'error' } }));
         return;
     }
@@ -85,7 +90,7 @@ export default function MobileRechargePage() {
         const RazorpayCheckout = await loadRazorpay();
         const orderRes = await api.post('/finance/razorpay/order', {
             amount: selectedPlan.price,
-            userId: user.uid,
+            userId: uid,
             category: 'mobile_recharge',
             serviceName: `Recharge - ${mobileNumber}`,
             metadata: {
@@ -114,7 +119,7 @@ export default function MobileRechargePage() {
                         razorpay_payment_id: response.razorpay_payment_id,
                         razorpay_signature: response.razorpay_signature,
                         amount: selectedPlan.price,
-                        userId: user.uid
+                        userId: uid
                     });
                     
                     if (verifyRes.data.success) {
@@ -132,8 +137,8 @@ export default function MobileRechargePage() {
                 }
             },
             prefill: {
-                name: user.name || "APEX User",
-                contact: mobileNumber || user.phone || ""
+                name: user?.name || "APEX User",
+                contact: mobileNumber || user?.phone || ""
             },
             theme: {
                 color: "#2D1B69"
@@ -146,6 +151,12 @@ export default function MobileRechargePage() {
         };
         
         const rzp = new RazorpayCheckout(options);
+        if (typeof rzp.on === 'function') {
+            rzp.on('payment.failed', (event: any) => {
+                setIsPaying(false);
+                window.dispatchEvent(new CustomEvent('showToast', { detail: { message: event?.error?.description || 'Payment failed', type: 'error' } }));
+            });
+        }
         rzp.open();
 
     } catch (error: any) {

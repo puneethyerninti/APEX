@@ -24,10 +24,6 @@ export default function Page() {
     message: ''
   });
 
-  React.useEffect(() => {
-    fetchProperties();
-  }, []);
-
   const fetchProperties = async () => {
     setLoading(true); setError('');
     try {
@@ -37,6 +33,10 @@ export default function Page() {
     } catch { setError('Properties could not be refreshed. Please try again.'); }
     finally { setLoading(false); }
   };
+
+  React.useEffect(() => {
+    void fetchProperties();
+  }, []);
   const visible = properties.filter(p => p.listingType === listingType && (!propertyType || p.propertyType === propertyType) && `${p.title} ${p.description || ''}`.toLowerCase().includes(search.toLowerCase()));
 
   const openInquiry = (propertyId: string, propertyTitle: string) => {
@@ -88,7 +88,7 @@ export default function Page() {
   return (
     <>
     {/* HEADER */}
-    <div className="sticky top-0 z-50 bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between">
+    <div className="sticky top-0 z-50 bg-white border-b border-gray-100 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] flex items-center justify-between">
         <div className="flex items-center gap-3">
             <Link href="/" className="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors">
                 <i className="fa-solid fa-arrow-left"></i>
