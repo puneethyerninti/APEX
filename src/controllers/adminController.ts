@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Request, Response } from 'express';
 import AuthSession from '../models/AuthSession';
 import MatrimonyPhoto from '../models/MatrimonyPhoto';
@@ -183,11 +184,88 @@ export const updateUserPortfolio = async (req: Request, res: Response) => {
 
 export const getUsersList = async (req: Request, res: Response) => {
   try {
-    const users = await User.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled vehicleDetails apexPlan apexPlanExpiresAt createdAt').sort({ createdAt: -1 });
+    const users = await User.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled isOnline vehicleDetails currentLocation apexPlan apexPlanExpiresAt createdAt').sort({ createdAt: -1 });
     res.json({ users });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Server error fetching users' });
+  }
+};
+
+export const updateUserAccess = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+    const requesterId = (req as any).user?.id;
+    const { role, isDisabled, apexPlan, planDays } = req.body;
+
+    const target = await User.findById(id);
+    if (!target) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const update: Record<string, any> = {};
+    if (role !== undefined) {
+      if (!['user', 'driver', 'admin'].includes(role)) {
+        return res.status(400).json({ error: 'Invalid role' });
+      }
+      if (String(id) === String(requesterId) && role !== 'admin') {
+        return res.status(400).json({ error: 'You cannot remove your own admin role.' });
+      }
+      if (target.role === 'driver' && role !== 'driver') {
+        const activeRide = await Ride.exists({ driverId: target._id, status: { $in: ['searching', 'accepted', 'arrived', 'in_progress'] } });
+        if (activeRide) {
+          return res.status(409).json({ error: 'Driver has an active trip. Complete or cancel it before changing role.' });
+        }
+        update.isOnline = false;
+      }
+      update.role = role;
+    }
+
+    if (typeof isDisabled === 'boolean') {
+      if (String(id) === String(requesterId) && isDisabled) {
+        return res.status(400).json({ error: 'You cannot disable your own admin account.' });
+      }
+      update.isDisabled = isDisabled;
+      if (isDisabled) update.isOnline = false;
+    }
+
+    if (apexPlan !== undefined) {
+      if (!['Free', 'APEX Plus', 'APEX Prime'].includes(apexPlan)) {
+        return res.status(400).json({ error: 'Invalid APEX plan' });
+      }
+      update.apexPlan = apexPlan;
+      update.isPremium = apexPlan !== 'Free';
+      if (apexPlan === 'Free') {
+        update.apexPlanExpiresAt = null;
+      } else {
+        const days = Math.min(3650, Math.max(1, Number(planDays) || 30));
+        update.apexPlanExpiresAt = new Date(Date.now() + days * 86400000);
+      }
+    }
+
+    if (Object.keys(update).length === 0) {
+      return res.status(400).json({ error: 'No valid access fields provided' });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      id,
+      { $set: update },
+      { new: true, select: 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled isOnline vehicleDetails currentLocation apexPlan apexPlanExpiresAt createdAt' }
+    );
+
+    if (update.isDisabled === true) {
+      await AuthSession.deleteMany({ userId: id });
+      req.app.get('io')?.in('user_' + id).disconnectSockets(true);
+    }
+
+    req.app.get('io')?.to('admin_room').emit('admin_data_refresh');
+    res.json({ success: true, message: 'User access updated successfully', user: updated });
+  } catch (error) {
+    console.error('Error updating user access:', error);
+    res.status(500).json({ error: 'Server error updating user access' });
   }
 };
 

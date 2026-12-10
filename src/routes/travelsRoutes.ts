@@ -7,7 +7,7 @@ import {
   getActiveRide,
   updateRideStatus,
   updateDriverStatus,
-  getRide, getDriverRequests, createCabPaymentOrder, configureDriver, cancelRideAdmin
+  getRide, getDriverRequests, createCabPaymentOrder, configureDriver, cancelRideAdmin, getDriversAdmin, assignRideAdmin
 } from '../controllers/travelsController';
 import { requireAdmin, requireAuth } from '../middleware/authMiddleware';
 
@@ -20,7 +20,9 @@ router.get('/driver/requests', getDriverRequests);
 router.post('/calculate-fare', calculateFare);
 router.get('/user/:userId', getUserBookings);
 router.get('/admin/all', requireAdmin, getAllBookingsAdmin);
+router.get('/admin/drivers', requireAdmin, getDriversAdmin);
 router.put('/admin/drivers/:id/vehicle', requireAdmin, configureDriver);
+router.post('/admin/rides/:id/assign', requireAdmin, assignRideAdmin);
 router.post('/admin/rides/:id/cancel', requireAdmin, cancelRideAdmin);
 
 // Phase 3 Uber-style Rides

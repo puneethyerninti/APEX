@@ -4,6 +4,7 @@ import {
   getPendingApprovals, 
   updateApprovalStatus, 
   getUsersList,
+  updateUserAccess,
   getAllTransactions,
   deleteEntity,
   updateUserWallet,
@@ -29,6 +30,7 @@ router.get('/stats', getDashboardStats);
 router.get('/approvals', getPendingApprovals);
 router.post('/approvals/status', updateApprovalStatus);
 router.get('/users', getUsersList);
+router.put('/users/:id/access', updateUserAccess);
 router.get('/transactions', getAllTransactions);
 router.delete('/:type/:id', deleteEntity);
 router.post('/users/:id/wallet', updateUserWallet);

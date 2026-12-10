@@ -298,3 +298,72 @@ export const cancelRideAdmin = async (req: Request, res: Response) => {
     res.json({ ride });
   } catch (error) { fail(res, error); } finally { await session.endSession(); }
 };
+
+export const getDriversAdmin = async (_req: Request, res: Response) => {
+  try {
+    const drivers = await User.find(
+      { role: 'driver' },
+      'name phone isOnline isDisabled vehicleDetails currentLocation createdAt'
+    ).sort({ isOnline: -1, updatedAt: -1 });
+    const activeRides = await Ride.find({ status: { $in: activeStatuses }, driverId: { $ne: null } })
+      .populate('userId', 'name phone')
+      .select('userId driverId status pickup dropoff fare vehicleType paymentMethod createdAt');
+    const rideByDriver = new Map<string, any>();
+    for (const r of activeRides) {
+      if (r.driverId) rideByDriver.set(String(r.driverId), r);
+    }
+    const now = Date.now();
+    res.json({
+      drivers: drivers.map((d: any) => {
+        const obj = d.toObject();
+        const updatedAt = obj.currentLocation?.updatedAt ? new Date(obj.currentLocation.updatedAt).getTime() : 0;
+        const liveOnline = Boolean(obj.isOnline && !obj.isDisabled && updatedAt > now - 45000);
+        return { ...obj, liveOnline, activeRide: rideByDriver.get(String(obj._id)) || null };
+      })
+    });
+  } catch (error) { fail(res, error); }
+};
+
+export const assignRideAdmin = async (req: Request, res: Response) => {
+  const session = await mongoose.startSession();
+  try {
+    const { driverId } = req.body;
+    if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(driverId)) {
+      reject('Valid ride and driver IDs are required.', 400);
+    }
+    let assigned: any;
+    await session.withTransaction(async () => {
+      const ride = await Ride.findById(req.params.id).session(session);
+      if (!ride) reject('Ride not found.', 404);
+      if (ride!.status !== 'searching' || (ride!.expiresAt && ride!.expiresAt <= new Date())) {
+        reject('Only active searching rides can be dispatched.');
+      }
+      const driver = await User.findById(driverId).session(session);
+      if (!driver || driver.role !== 'driver' || driver.isDisabled || !driver.vehicleDetails?.plate) {
+        reject('Select an active approved driver with a verified vehicle.', 400);
+      }
+      if (!driver!.isOnline || !driver!.currentLocation?.updatedAt || driver!.currentLocation.updatedAt.getTime() < Date.now() - 120000) {
+        reject('Driver must be online with a recent GPS location.');
+      }
+      if (String(ride!.userId) === String(driver!._id)) {
+        reject('A driver cannot be assigned to their own ride request.', 400);
+      }
+      if (await Ride.exists({ driverId: driver!._id, status: { $in: activeStatuses } }).session(session)) {
+        reject('Selected driver already has an active trip.');
+      }
+      await RideSlot.create([{ _id: 'account:' + driver!._id, rideId: ride!._id }], { session });
+      assigned = await Ride.findOneAndUpdate(
+        { _id: ride!._id, status: 'searching' },
+        {
+          $set: { status: 'accepted', driverId: driver!._id },
+          $push: { statusHistory: { status: 'accepted', actor: identity(req), at: new Date(), reason: 'Dispatched by admin' } }
+        },
+        { session, new: true }
+      );
+      if (!assigned) reject('Trip status changed. Refresh and try again.');
+    });
+    await populateRide(assigned);
+    emitRide(req, assigned);
+    res.json({ ride: assigned });
+  } catch (error) { fail(res, error); } finally { await session.endSession(); }
+};
