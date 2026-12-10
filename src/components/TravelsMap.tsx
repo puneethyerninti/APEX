@@ -13,18 +13,46 @@ interface TravelsMapProps {
   panelExpanded?: boolean;
 }
 
+const OSM_RASTER_STYLE: any = {
+  version: 8,
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      attribution: '© OpenStreetMap contributors',
+    },
+  },
+  layers: [
+    {
+      id: 'osm-tiles',
+      type: 'raster',
+      source: 'osm',
+      minzoom: 0,
+      maxzoom: 19,
+    },
+  ],
+};
+
 export default function TravelsMap({ cabLocation, userLocation, destination, routeGeometry, panelExpanded = true }: TravelsMapProps) {
   const mapRef = useRef<MapRef>(null);
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+  const [useOsmFallback, setUseOsmFallback] = useState(!mapboxToken);
   const [followMode, setFollowMode] = useState<'auto' | 'manual'>('auto');
   const lastFittedKey = useRef<string>('');
 
   useEffect(() => {
-    if (mapReady) return;
-    const timeout = setTimeout(() => setMapError(true), 15000);
+    if (mapReady || mapError) return;
+    const timeout = setTimeout(() => {
+      if (!useOsmFallback) {
+        setUseOsmFallback(true);
+      } else {
+        setMapError(true);
+      }
+    }, 10000);
     return () => clearTimeout(timeout);
-  }, [mapReady]);
+  }, [mapReady, mapError, useOsmFallback]);
 
   // Default to Vizag coords if no user or cab yet
   const centerLat = cabLocation ? cabLocation.lat : userLocation ? userLocation.lat : 17.6868;
@@ -78,8 +106,8 @@ export default function TravelsMap({ cabLocation, userLocation, destination, rou
     }
   }, [cabLocation?.lat, cabLocation?.lng, userLocation?.lat, userLocation?.lng, mapReady, routeGeometry, panelExpanded, followMode]);
 
-  if (!mapboxToken || mapError) {
-    return <div role="status" className="w-full h-full bg-gray-100 flex items-center justify-center text-gray-600 p-4 text-center">Map unavailable. Your trip details remain below.</div>;
+  if (mapError) {
+    return <div role="status" className="w-full h-full bg-gray-100 flex items-start justify-center pt-24 md:items-center md:pt-0 text-gray-600 px-6 text-center text-sm font-medium">Map tiles unavailable. Your cab booking and trip details remain active below.</div>;
   }
 
   const routeSource = routeGeometry ? {
@@ -90,11 +118,19 @@ export default function TravelsMap({ cabLocation, userLocation, destination, rou
 
   return (
     <div className="relative w-full h-full">
-      {!mapReady && <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-gray-100 text-gray-600">Loading map...</div>}
+      {!mapReady && <div role="status" className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center pt-24 md:items-center md:pt-0 bg-gray-100/90 text-gray-600 text-sm font-medium">Loading map...</div>}
       <Map
+        key={useOsmFallback ? 'osm-fallback' : 'mapbox-primary'}
         ref={mapRef}
-        mapboxAccessToken={mapboxToken}
-        onError={() => setMapError(true)}
+        mapboxAccessToken={mapboxToken || 'pk.none'}
+        onError={() => {
+          if (!useOsmFallback) {
+            setMapReady(false);
+            setUseOsmFallback(true);
+          } else {
+            setMapError(true);
+          }
+        }}
         onLoad={() => setMapReady(true)}
         onDragStart={() => setFollowMode('manual')}
         initialViewState={{
@@ -103,7 +139,7 @@ export default function TravelsMap({ cabLocation, userLocation, destination, rou
           zoom: 13
         }}
         style={{ width: '100%', height: '100%' }}
-        mapStyle="mapbox://styles/mapbox/streets-v12"
+        mapStyle={useOsmFallback ? OSM_RASTER_STYLE : 'mapbox://styles/mapbox/streets-v12'}
         attributionControl={false}
       >
         {routeSource && (

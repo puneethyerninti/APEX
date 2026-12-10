@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { api } from '@/services/api';
 import { useAppStore } from '@/store/useAppStore';
+import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
 import { CabLocation, CabQuote, CabRide, cabError, payForCab } from '@/services/cabs';
 import MapboxSearch from '@/components/MapboxSearch';
@@ -17,6 +18,7 @@ const RefreshCw = (_props: { size?: number }) => <i className="fa-solid fa-rotat
 
 export default function Page() {
   const user = useAppStore(s => s.user);
+  const { isLoading: authLoading } = useAuth();
   const { socket } = useSocket();
   const [pickupText, setPickupText] = useState('');
   const [dropoffText, setDropoffText] = useState('');
@@ -161,10 +163,10 @@ export default function Page() {
       <Link href="/" aria-label="Home" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><ArrowLeft size={22} /></Link><div className="flex-1"><h1 className="text-lg font-black text-gray-900">APEX Cabs</h1><p className="text-xs text-gray-500">Visakhapatnam</p></div>
       <button className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-purple-50 text-purple-600" title="Trip history" aria-label="Trip history" onClick={() => void run(async () => { const { data } = await api.get('/travels/history'); setHistory(data.bookings); setExpanded(true); })}><History size={22} /></button>
     </header>
-    <section className={'absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-3xl bg-white shadow-[0_-8px_24px_rgba(0,0,0,0.12)] transition-[max-height] md:inset-x-auto md:bottom-6 md:left-6 md:w-96 md:rounded-2xl pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ' + (expanded ? 'max-h-[68%] md:max-h-[calc(100%-120px)]' : 'max-h-16')}>
-      <button aria-label={expanded ? 'Collapse booking panel' : 'Expand booking panel'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex h-12 shrink-0 flex-col items-center justify-center gap-1 text-xs font-semibold text-gray-500"><span className="h-1 w-10 rounded-full bg-gray-300" />{expanded ? 'Book a Ride' : ride ? labels[ride.status] : 'Book a Ride'}</button>
-      <div className={expanded ? 'space-y-4 overflow-y-auto px-5 pb-5' : 'hidden'}>
-      {error && <p role="alert" className="p-3 border border-red-200 bg-red-50 text-red-700 rounded-lg">{error}</p>}
+    <section className={'absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-3xl bg-white shadow-[0_-8px_24px_rgba(0,0,0,0.12)] transition-[max-height] md:inset-x-auto md:bottom-6 md:left-6 md:w-96 md:rounded-2xl ' + (expanded ? 'max-h-[72%] md:max-h-[calc(100%-110px)]' : 'max-h-16')}>
+      <button aria-label={expanded ? 'Collapse booking panel' : 'Expand booking panel'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex h-11 shrink-0 flex-col items-center justify-center gap-1 text-xs font-semibold text-gray-500"><span className="h-1 w-10 rounded-full bg-gray-300" />{expanded ? 'Book a Ride' : ride ? labels[ride.status] : 'Book a Ride'}</button>
+      <div className={expanded ? 'flex-1 min-h-0 space-y-3 overflow-y-auto px-4 pb-3' : 'hidden'}>
+      {error && <p role="alert" className="p-2.5 border border-red-200 bg-red-50 text-red-700 text-xs rounded-lg">{error}</p>}
       {history ? <div>
         <div className="flex items-center justify-between mb-4"><h2 className="text-lg font-semibold">Trip history</h2><button onClick={() => setHistory(null)}>Close</button></div>
         {!history.length && <p>No cab trips yet.</p>}
@@ -185,21 +187,48 @@ export default function Page() {
         {terminal && (ride.status === 'cancelled' || paid) && <button className="border rounded-lg p-3 w-full" onClick={() => { showRide(null); setDriverLocation(null); setPickup(null); setDropoff(null); setPickupText(''); setDropoffText(''); }}>Book another cab</button>}
         <button className="inline-flex w-10 h-10 items-center justify-center" title="Refresh trip" aria-label="Refresh trip" onClick={() => void refresh()}><RefreshCw size={20} /></button>
       </> : <>
-        <div className="flex items-center gap-3"><MapboxSearch placeholder="Pickup in Visakhapatnam" value={pickupText} resolved={!!pickup || gpsAccuracy !== null} disabled={busy} onChange={value => { stopGps(); setLocating(false); setGpsAccuracy(null); setPickupText(value); setPickup(null); }} onSelect={setPickup} /><button className="inline-flex w-10 h-10 items-center justify-center shrink-0 rounded-full bg-purple-50 text-purple-700" disabled={busy || locating} title="Use current location" aria-label="Use current location" onClick={() => void locate()}><LocateFixed size={24} /></button></div>
-        {pickup && gpsAccuracy !== null && <p className="break-words text-xs text-gray-600">{pickup.address}</p>}
-        {(locating || gpsAccuracy !== null) && <p role="status" className="text-xs text-gray-500">{locating ? 'Finding your address...' : `GPS locked / accuracy about ${gpsAccuracy} m`}</p>}
+        <div className="flex items-center gap-2.5"><MapboxSearch placeholder="Pickup in Visakhapatnam" value={pickupText} resolved={!!pickup || gpsAccuracy !== null} disabled={busy} onChange={value => { stopGps(); setLocating(false); setGpsAccuracy(null); setPickupText(value); setPickup(null); }} onSelect={setPickup} /><button className="inline-flex w-10 h-10 items-center justify-center shrink-0 rounded-full bg-purple-50 text-purple-700" disabled={busy || locating} title="Use current location" aria-label="Use current location" onClick={() => void locate()}><LocateFixed size={22} /></button></div>
+        {(locating || gpsAccuracy !== null) && (
+          <p role="status" className="text-[11px] text-gray-500">
+            {locating ? 'Finding your address...' : `GPS locked · accuracy ~${gpsAccuracy} m`}
+          </p>
+        )}
         <MapboxSearch placeholder="Destination in Visakhapatnam" value={dropoffText} resolved={!!dropoff} disabled={busy} onChange={value => { setDropoffText(value); setDropoff(null); }} onSelect={setDropoff} />
-        <fieldset className="flex gap-3"><legend className="mb-2 text-xs font-bold text-gray-500">Choose Your Cab</legend>{(['mini', 'xl'] as const).map(type => <label className={'flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border-2 p-3 ' + (vehicle === type ? 'border-violet-500 bg-violet-50' : 'border-gray-100 bg-white')} key={type}><input className="sr-only" type="radio" name="vehicle" checked={vehicle === type} onChange={() => setVehicle(type)} /><i aria-hidden="true" className={'fas text-2xl ' + (type === 'mini' ? 'fa-car-side text-violet-600' : 'fa-taxi text-amber-500')} /><span className="min-w-0"><strong className="block text-sm text-gray-900">{type === 'mini' ? 'Mini' : 'XL'}</strong><span className="block text-xs text-gray-500">{quote ? 'INR ' + quote.fares[type] : 'Select a route'}</span></span></label>)}</fieldset>
-        <fieldset className="grid grid-cols-2 gap-2 text-xs"><legend className="mb-2 text-xs font-bold text-gray-500">Payment</legend>{(['cash', 'online'] as const).map(type => <label className="flex items-center gap-2 rounded-lg bg-gray-50 p-3" key={type}><input type="radio" name="payment" checked={method === type} onChange={() => setMethod(type)} /><span>{type === 'cash' ? 'Cash to driver' : 'Online after trip'}</span></label>)}</fieldset>
-        {quote && <p className="text-sm text-gray-600">{(quote.distance / 1000).toFixed(1)} km / {Math.ceil(quote.duration / 60)} min estimated trip</p>}
-        {!quote && pickup && dropoff && !quoting && <button onClick={() => setPickup({ ...pickup })} className="underline">Refresh route</button>}
-        <button disabled={busy || locating || !quote || quoting || !user?.uid} className="w-full bg-violet-800 text-white p-3 rounded-lg disabled:opacity-40" onClick={() => void run(async () => {
-          stopGps(); setGpsAccuracy(null);
-          const { data } = await api.post('/travels/rides', { quoteId: quote!._id, vehicleType: vehicle, paymentMethod: method });
-          showRide(data.ride);
-        })}>{busy ? 'Please wait...' : quoting ? 'Calculating fare...' : 'Book cab'}</button>
+        {dropoffText.trim().length >= 3 && !dropoff && (
+          <p className="text-[11px] font-medium text-violet-700">Tap a suggested destination from the list to calculate your route &amp; fare.</p>
+        )}
+        <fieldset className="flex gap-2.5"><legend className="mb-1.5 text-xs font-bold text-gray-500">Choose Your Cab</legend>{(['mini', 'xl'] as const).map(type => <label className={'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl border-2 p-2.5 ' + (vehicle === type ? 'border-violet-500 bg-violet-50' : 'border-gray-100 bg-white')} key={type}><input className="sr-only" type="radio" name="vehicle" checked={vehicle === type} onChange={() => setVehicle(type)} /><i aria-hidden="true" className={'fas text-xl ' + (type === 'mini' ? 'fa-car-side text-violet-600' : 'fa-taxi text-amber-500')} /><span className="min-w-0"><strong className="block text-sm text-gray-900">{type === 'mini' ? 'Mini' : 'XL'}</strong><span className="block text-xs text-gray-500">{quote ? '₹' + quote.fares[type] : 'Select route'}</span></span></label>)}</fieldset>
+        <fieldset className="grid grid-cols-2 gap-2 text-xs"><legend className="mb-1.5 text-xs font-bold text-gray-500">Payment</legend>{(['cash', 'online'] as const).map(type => <label className="flex items-center gap-2 rounded-lg bg-gray-50 p-2.5" key={type}><input type="radio" name="payment" checked={method === type} onChange={() => setMethod(type)} /><span>{type === 'cash' ? 'Cash to driver' : 'Online after trip'}</span></label>)}</fieldset>
+        {!quote && pickup && dropoff && !quoting && <button onClick={() => setPickup({ ...pickup })} className="text-xs font-semibold text-violet-700 underline">Refresh route</button>}
       </>}
       </div>
+      {expanded && !history && !ride && (
+        <div className="shrink-0 border-t border-gray-100 bg-white px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] space-y-2">
+          {quote && (
+            <div className="flex items-center justify-between text-xs font-semibold text-gray-600">
+              <span>{(quote.distance / 1000).toFixed(1)} km · ~{Math.ceil(quote.duration / 60)} min</span>
+              <span className="text-sm font-black text-gray-900">₹{quote.fares[vehicle]}</span>
+            </div>
+          )}
+          {!user?.uid && !authLoading ? (
+            <Link href="/login" className="block w-full text-center bg-violet-800 text-white font-bold p-3 rounded-xl shadow-sm">
+              Sign in to book cab
+            </Link>
+          ) : (
+            <button
+              disabled={busy || locating || !quote || quoting || !user?.uid}
+              className="w-full bg-violet-800 text-white font-bold p-3 rounded-xl disabled:opacity-40 shadow-sm"
+              onClick={() => void run(async () => {
+                stopGps(); setGpsAccuracy(null);
+                const { data } = await api.post('/travels/rides', { quoteId: quote!._id, vehicleType: vehicle, paymentMethod: method });
+                showRide(data.ride);
+              })}
+            >
+              {busy ? 'Booking...' : authLoading ? 'Restoring session...' : quoting ? 'Calculating fare...' : quote ? `Book ${vehicle === 'xl' ? 'XL' : 'Mini'} · ₹${quote.fares[vehicle]}` : 'Select pickup & destination'}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   </main>;
 }

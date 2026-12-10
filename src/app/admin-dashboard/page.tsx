@@ -61,6 +61,9 @@ export default function AdminDashboardPage() {
   const [storeOrders, setStoreOrders] = useState<any[]>([]);
   const [charityDonations, setCharityDonations] = useState<any[]>([]);
   const [leads, setLeads] = useState<any[]>([]);
+  const [driversList, setDriversList] = useState<any[]>([]);
+  const [assignDriverByRide, setAssignDriverByRide] = useState<Record<string, string>>({});
+  const [userFilter, setUserFilter] = useState<'all' | 'driver' | 'admin' | 'prime' | 'disabled'>('all');
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -70,10 +73,10 @@ export default function AdminDashboardPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalType, setModalType] = useState<'wallet' | 'portfolio' | 'job' | null>(null);
+  const [modalType, setModalType] = useState<'wallet' | 'portfolio' | 'access' | 'job' | null>(null);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [reviewPhoto, setReviewPhoto] = useState<{ src: string; alt: string } | null>(null);
-  const [formData, setFormData] = useState({ amount: '', title: '', company: '', location: '' });
+  const [formData, setFormData] = useState({ amount: '', title: '', company: '', location: '', role: 'user', isDisabled: false, apexPlan: 'Free', planDays: '30' });
 
   const socketContext = useContext(SocketContext);
   const socket = socketContext?.socket;
@@ -94,13 +97,14 @@ export default function AdminDashboardPage() {
     const requester = useAppStore.getState().user;
     if (requester?.role !== 'admin') return;
     try {
-      const [statsRes, approvalsRes, usersRes, transRes, utilityRes, travelsRes, storeRes, charityRes, leadsRes] = await Promise.all([
+      const [statsRes, approvalsRes, usersRes, transRes, utilityRes, travelsRes, driversRes, storeRes, charityRes, leadsRes] = await Promise.all([
         api.get('/admin/stats'),
         api.get('/admin/approvals'),
         api.get('/admin/users'),
         api.get('/admin/transactions'),
         api.get('/admin/utility-transactions').catch(() => ({ data: { transactions: [] } })),
         api.get('/travels/admin/all'),
+        api.get('/travels/admin/drivers').catch(() => ({ data: { drivers: [] } })),
         api.get('/admin/store-orders').catch(() => ({ data: { orders: [] } })),
         api.get('/admin/charity-donations').catch(() => ({ data: { donations: [] } })),
         api.get('/admin/leads').catch(() => ({ data: { leads: [] } }))
@@ -113,6 +117,7 @@ export default function AdminDashboardPage() {
       setTransactions(transRes.data.transactions || []);
       setUtilityTransactions(utilityRes.data.transactions || []);
       setTravels(travelsRes.data.bookings || []);
+      setDriversList(driversRes.data.drivers || []);
       setStoreOrders(storeRes.data.orders || []);
       setCharityDonations(charityRes.data.donations || []);
       setLeads(leadsRes.data.leads || []);
@@ -212,6 +217,14 @@ export default function AdminDashboardPage() {
           portfolioReturns: Number(formData.title)
         });
         window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Portfolio updated', type: 'success' } }));
+      } else if (modalType === 'access') {
+        await api.put(`/admin/users/${selectedUser._id}/access`, {
+          role: formData.role,
+          isDisabled: formData.isDisabled,
+          apexPlan: formData.apexPlan,
+          planDays: Number(formData.planDays) || 30
+        });
+        window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'User access & plan updated', type: 'success' } }));
       }
       setIsModalOpen(false);
       void fetchAllData();
@@ -264,13 +277,20 @@ export default function AdminDashboardPage() {
   }
 
   const q = searchQuery.trim().toLowerCase();
-  const filteredUsers = q ? users.filter(u => `${u.name || ''} ${u.phone || ''} ${u.role || ''} ${u.vehicleDetails?.plate || ''}`.toLowerCase().includes(q)) : users;
+  const filteredUsers = users.filter(u => {
+    if (userFilter === 'driver' && u.role !== 'driver') return false;
+    if (userFilter === 'admin' && u.role !== 'admin') return false;
+    if (userFilter === 'prime' && (!u.apexPlan || u.apexPlan === 'Free')) return false;
+    if (userFilter === 'disabled' && !u.isDisabled) return false;
+    if (!q) return true;
+    return `${u.name || ''} ${u.phone || ''} ${u.email || ''} ${u.role || ''} ${u.apexPlan || ''} ${u.vehicleDetails?.plate || ''}`.toLowerCase().includes(q);
+  });
   const filteredTransactions = q ? transactions.filter(t => {
     const owner = t.user || t.userId;
     return `${owner?.name || ''} ${owner?.phone || ''} ${t.category || ''} ${t.status || ''} ${t.razorpayPaymentId || ''}`.toLowerCase().includes(q);
   }) : transactions;
   const filteredUtility = q ? utilityTransactions.filter(u => `${u.operator || ''} ${u.mobileOrAccountNumber || ''} ${u.status || ''} ${u.clientRefId || ''}`.toLowerCase().includes(q)) : utilityTransactions;
-  const filteredTravels = q ? travels.filter(t => `${t.user?.name || ''} ${t.user?.phone || ''} ${t.origin || ''} ${t.destination || ''} ${t.status || ''} ${t.driverId?.name || ''}`.toLowerCase().includes(q)) : travels;
+  const filteredTravels = q ? travels.filter(t => `${t.user?.name || ''} ${t.user?.phone || ''} ${t.origin || ''} ${t.destination || ''} ${t.status || ''} ${t.driverId?.name || ''} ${t.driverId?.phone || ''} ${t.driverId?.vehicleDetails?.plate || ''}`.toLowerCase().includes(q)) : travels;
   const filteredLeads = q ? leads.filter(l => `${l.name || ''} ${l.mobile || ''} ${l.serviceType || ''}`.toLowerCase().includes(q)) : leads;
 
   // --- CHART DATA ---
@@ -718,6 +738,26 @@ export default function AdminDashboardPage() {
 
             {activeTab === 'users' && (
               <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="p-4 sm:px-6 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      { key: 'all', label: `All (${users.length})` },
+                      { key: 'driver', label: `Drivers (${users.filter(u => u.role === 'driver').length})` },
+                      { key: 'admin', label: `Admins (${users.filter(u => u.role === 'admin').length})` },
+                      { key: 'prime', label: `Prime (${users.filter(u => u.apexPlan && u.apexPlan !== 'Free').length})` },
+                      { key: 'disabled', label: `Disabled (${users.filter(u => u.isDisabled).length})` },
+                    ] as const).map(tab => (
+                      <button
+                        key={tab.key}
+                        onClick={() => setUserFilter(tab.key)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${userFilter === tab.key ? 'bg-[#A0684A] text-white border-[#A0684A]' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'}`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs text-gray-500 font-medium">Showing {filteredUsers.length} account(s)</span>
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse min-w-[760px]">
                     <thead>
@@ -768,6 +808,7 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="px-5 sm:px-6 py-4 text-right">
                             <div className="flex justify-end gap-2">
+                              <button onClick={() => { setSelectedUser(u); setFormData({ ...formData, role: u.role || 'user', isDisabled: Boolean(u.isDisabled), apexPlan: u.apexPlan || 'Free', planDays: '30' }); setModalType('access'); setIsModalOpen(true); }} title="Manage Role, Status & Prime Plan" className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 flex items-center justify-center transition-colors"><i className="fa-solid fa-user-shield text-xs"></i></button>
                               <button onClick={() => { setSelectedUser(u); setFormData({ ...formData, amount: String(u.walletBalance || 0) }); setModalType('wallet'); setIsModalOpen(true); }} title="Edit Wallet" className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center transition-colors"><i className="fa-solid fa-wallet text-xs"></i></button>
                               <button onClick={() => { setSelectedUser(u); setFormData({ ...formData, amount: String(u.portfolioInvested || 0), title: String(u.portfolioReturns || 0) }); setModalType('portfolio'); setIsModalOpen(true); }} title="Edit Portfolio" className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 flex items-center justify-center transition-colors"><i className="fa-solid fa-chart-line text-xs"></i></button>
                               {u.role !== 'admin' && <button onClick={() => handleDelete('user', u._id)} title="Delete User" className="w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 flex items-center justify-center transition-colors"><i className="fa-solid fa-trash text-xs"></i></button>}
@@ -948,6 +989,40 @@ export default function AdminDashboardPage() {
                               {t.status === 'cancelled' && <><i className="fa-solid fa-xmark mr-1"></i> Cancelled</>}
                               {!['searching', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled'].includes(t.status) && t.status}
                             </span>
+                            {t.status === 'searching' && driversList.some(d => d.liveOnline && !d.activeRide && String(d._id) !== String(t.userId)) && (
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <select
+                                  className="text-[11px] border border-gray-200 rounded px-1.5 py-1 bg-white"
+                                  value={assignDriverByRide[t._id] || ''}
+                                  onChange={e => setAssignDriverByRide(prev => ({ ...prev, [t._id]: e.target.value }))}
+                                >
+                                  <option value="">Select online driver...</option>
+                                  {driversList
+                                    .filter(d => d.liveOnline && !d.activeRide && String(d._id) !== String(t.userId))
+                                    .map(d => (
+                                      <option key={d._id} value={d._id}>{d.name} ({d.vehicleDetails?.type?.toUpperCase()} · {d.vehicleDetails?.plate})</option>
+                                    ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={!assignDriverByRide[t._id]}
+                                  onClick={async () => {
+                                    const driverId = assignDriverByRide[t._id];
+                                    if (!driverId) return;
+                                    try {
+                                      await api.post(`/travels/admin/rides/${t._id}/assign`, { driverId });
+                                      window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Driver dispatched to ride.', type: 'success' } }));
+                                      void fetchAllData();
+                                    } catch (error: any) {
+                                      window.dispatchEvent(new CustomEvent('showToast', { detail: { message: error.response?.data?.error || 'Dispatch failed.', type: 'error' } }));
+                                    }
+                                  }}
+                                  className="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold disabled:opacity-40"
+                                >
+                                  Dispatch
+                                </button>
+                              </div>
+                            )}
                             {['searching', 'accepted', 'arrived', 'in_progress'].includes(t.status) && (
                               <button className="block mt-2 text-xs text-red-600 underline" onClick={async () => {
                                 const reason = window.prompt('Reason for cancelling this cab trip:');
@@ -1143,8 +1218,39 @@ export default function AdminDashboardPage() {
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]">
           <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl animate-[slideUp_0.3s_ease-out]">
-            <h3 className="font-black text-xl mb-1 text-gray-900">{modalType === 'wallet' ? 'Edit Wallet Balance' : modalType === 'portfolio' ? 'Edit Portfolio' : 'Create Entity'}</h3>
-            <p className="text-xs text-gray-500 mb-5">{modalType === 'wallet' ? `Updating wallet for ${selectedUser?.name}` : modalType === 'portfolio' ? `Updating portfolio for ${selectedUser?.name}` : ''}</p>
+            <h3 className="font-black text-xl mb-1 text-gray-900">{modalType === 'wallet' ? 'Edit Wallet Balance' : modalType === 'portfolio' ? 'Edit Portfolio' : modalType === 'access' ? 'Manage Access & Plan' : 'Create Entity'}</h3>
+            <p className="text-xs text-gray-500 mb-5">{modalType === 'wallet' ? `Updating wallet for ${selectedUser?.name}` : modalType === 'portfolio' ? `Updating portfolio for ${selectedUser?.name}` : modalType === 'access' ? `Manage permissions & plan for ${selectedUser?.name} (${selectedUser?.phone || ''})` : ''}</p>
+
+            {modalType === 'access' && (
+              <div className="mb-6 space-y-3">
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 block">Account Role</label>
+                  <select value={formData.role} onChange={e => setFormData({ ...formData, role: e.target.value })} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold text-gray-900 outline-none">
+                    <option value="user">Customer (User)</option>
+                    <option value="driver">Approved Cab Driver</option>
+                    <option value="admin">Administrator</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 block">APEX Membership Plan</label>
+                  <select value={formData.apexPlan} onChange={e => setFormData({ ...formData, apexPlan: e.target.value })} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold text-gray-900 outline-none">
+                    <option value="Free">Free</option>
+                    <option value="APEX Plus">APEX Plus</option>
+                    <option value="APEX Prime">APEX Prime</option>
+                  </select>
+                </div>
+                {formData.apexPlan !== 'Free' && (
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 block">Plan Duration (Days)</label>
+                    <input type="number" min={1} max={3650} value={formData.planDays} onChange={e => setFormData({ ...formData, planDays: e.target.value })} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold text-gray-900 outline-none" />
+                  </div>
+                )}
+                <label className="flex items-center gap-2 text-xs font-bold text-red-700 bg-red-50 p-3 rounded-xl border border-red-100 cursor-pointer">
+                  <input type="checkbox" checked={formData.isDisabled} onChange={e => setFormData({ ...formData, isDisabled: e.target.checked })} />
+                  Disable / Suspend Account Login
+                </label>
+              </div>
+            )}
 
             {modalType === 'wallet' && (
               <div className="mb-6">

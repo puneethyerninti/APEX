@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { useAuth } from "@/context/AuthContext";
 import { useSocket } from "@/context/SocketContext";
 import { api } from "@/services/api";
 import NotificationBell from "@/components/NotificationBell";
@@ -26,6 +27,7 @@ const SEARCH_CATALOG = [
 export default function Header() {
   const router = useRouter();
   const user = useAppStore((state) => state.user);
+  const { isLoading: authLoading } = useAuth();
   const { socket } = useSocket();
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState(SEARCH_CATALOG);
@@ -164,6 +166,8 @@ export default function Header() {
               <img src={user.profilePicture} alt="Profile" className="w-full h-full object-cover" />
             ) : user?.name ? (
               user.name.substring(0, 2).toUpperCase()
+            ) : authLoading ? (
+              <span className="w-full h-full bg-violet-200 animate-pulse block" aria-label="Loading profile" />
             ) : (
               <i className="fa-solid fa-user"></i>
             )}

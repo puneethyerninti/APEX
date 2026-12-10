@@ -20,6 +20,10 @@ export default function Home() {
     React.useEffect(() => setDigitalPurchases(canUseServiceCheckout('subscription')), []);
 
     const triggerPrimeCheckout = (planName: string, amount: string) => {
+        if (!digitalPurchases) {
+            window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'In-app subscription upgrades will be available once Google Play Billing is enabled.', type: 'info' } }));
+            return;
+        }
         if (!user) {
             window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Please login to upgrade plan.', type: 'error' } }));
             return;
@@ -581,7 +585,7 @@ export default function Home() {
                     </div>
                   </section>
                 )}
-                {digitalPurchases && <section id="prime" className="py-6 bg-[#F4F6FB] border-b border-gray-100">
+                <section id="prime" className="py-6 bg-[#F4F6FB] border-b border-gray-100">
                     <div className="px-4">
                         <div className="flex items-center justify-between mb-4.5 reveal-up">
                             <div>
@@ -617,8 +621,8 @@ export default function Home() {
                                     <li className="flex items-center gap-1.5 text-[10px] text-gray-600"><i className="fa-solid fa-check text-apex-purple w-3 text-center"></i>Priority Support</li>
                                     <li className="flex items-center gap-1.5 text-[10px] text-gray-600"><i className="fa-solid fa-check text-apex-purple w-3 text-center"></i>Exclusive Offers</li>
                                 </ul>
-                                <button onClick={() => triggerPrimeCheckout('APEX Plus', '₹99')} className="w-full bg-apex-purple text-white font-bold py-1.5 rounded-lg text-[10px] hover:bg-purple-700 transition-colors shadow-xs">
-                                  {user?.isPremium && user?.apexPlan === 'APEX Plus' ? 'Extend 1 Month' : 'Upgrade'}
+                                <button onClick={() => triggerPrimeCheckout('APEX Plus', '₹99')} disabled={!digitalPurchases && !(user?.isPremium && user?.apexPlan === 'APEX Plus')} className="w-full bg-apex-purple text-white font-bold py-1.5 rounded-lg text-[10px] hover:bg-purple-700 transition-colors shadow-xs disabled:opacity-60">
+                                  {user?.isPremium && user?.apexPlan === 'APEX Plus' ? (digitalPurchases ? 'Extend 1 Month' : 'Current Plan') : digitalPurchases ? 'Upgrade' : 'Play Billing Soon'}
                                 </button>
                             </div>
                             {/* APEX PRIME */}
@@ -634,13 +638,13 @@ export default function Home() {
                                     <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>VIP Support</li>
                                     <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>Highest Rewards</li>
                                 </ul>
-                                <button onClick={() => triggerPrimeCheckout('APEX Prime', '₹299')} className="w-full bg-gradient-to-r from-yellow-400 to-orange-400 text-gray-900 font-black py-1.5 rounded-lg text-[10px] hover:from-yellow-300 hover:to-orange-300 transition-colors shadow-xs">
-                                  {user?.isPremium && user?.apexPlan === 'APEX Prime' ? 'Extend Prime' : 'Get Prime'}
+                                <button onClick={() => triggerPrimeCheckout('APEX Prime', '₹299')} disabled={!digitalPurchases && !(user?.isPremium && user?.apexPlan === 'APEX Prime')} className="w-full bg-gradient-to-r from-yellow-400 to-orange-400 text-gray-900 font-black py-1.5 rounded-lg text-[10px] hover:from-yellow-300 hover:to-orange-300 transition-colors shadow-xs disabled:opacity-70">
+                                  {user?.isPremium && user?.apexPlan === 'APEX Prime' ? (digitalPurchases ? 'Extend Prime' : 'Active Prime') : digitalPurchases ? 'Get Prime' : 'Play Billing Soon'}
                                 </button>
                             </div>
                         </div>
                     </div>
-                </section>}
+                </section>
 
 
 

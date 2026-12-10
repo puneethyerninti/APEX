@@ -27,7 +27,7 @@ export default function GlobalModals() {
     // Global state
     const user = useAppStore((state) => state.user);
     const updateUserProfile = useAppStore((state) => state.updateUserProfile);
-    const { logout } = useAuth();
+    const { logout, isLoading: authLoading, error: authError, retrySession } = useAuth();
 
     useEffect(() => {
         const handleOpenModal = (e: any) => {
@@ -246,6 +246,25 @@ export default function GlobalModals() {
                     {/* ACCOUNT MODAL */}
                     {modal === 'account' && (
                         <div className="flex flex-col gap-4">
+                            {!user && authLoading ? (
+                                <div className="flex items-center gap-4 bg-violet-50/70 p-4 rounded-2xl border border-violet-100">
+                                    <div className="w-16 h-16 rounded-full bg-violet-200/70 animate-pulse shrink-0 flex items-center justify-center text-violet-600">
+                                        <i className="fa-solid fa-circle-notch fa-spin text-xl"></i>
+                                    </div>
+                                    <div className="space-y-2 flex-1">
+                                        <div className="h-4 w-36 bg-violet-200/70 rounded animate-pulse"></div>
+                                        <p className="text-xs font-semibold text-violet-700">Restoring your profile...</p>
+                                    </div>
+                                </div>
+                            ) : !user && authError ? (
+                                <div className="bg-amber-50 p-4 rounded-2xl border border-amber-200 space-y-2.5">
+                                    <p className="text-sm font-bold text-amber-900">Profile sync paused</p>
+                                    <p className="text-xs text-amber-800">{authError}</p>
+                                    <button type="button" onClick={() => retrySession()} className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700">
+                                        Retry Verification
+                                    </button>
+                                </div>
+                            ) : (
                             <div className="flex items-center gap-4 bg-gray-50 p-4 rounded-2xl border border-gray-100">
                                 {user?.profilePicture ? (
                                     <img src={user.profilePicture} alt={user?.name || (user?.phone || 'Guest')} className="w-16 h-16 rounded-full object-cover shadow-sm border-2 border-white" />
@@ -256,14 +275,20 @@ export default function GlobalModals() {
                                 )}
                                 <div>
                                     <h3 className="font-black text-lg text-gray-900">{user?.name || (user?.phone || 'Guest')}</h3>
-                                    <p className="text-[10px] text-gray-500">{user?.phone || 'No phone number'}</p>
+                                    <p className="text-[10px] text-gray-500">{user?.phone || 'Not signed in'}</p>
                                     {(user?.isPremium || (user?.apexPlan && user.apexPlan !== 'Free')) && (
                                       <span className="mt-1 inline-block bg-green-100 text-green-700 text-[9px] font-black px-2 py-0.5 rounded uppercase tracking-wider">
                                         {user?.apexPlan || 'Premium Member'}{user?.apexPlanExpiresAt ? ` · Until ${new Date(user.apexPlanExpiresAt).toLocaleDateString()}` : ''}
                                       </span>
                                     )}
+                                    {!user && (
+                                      <Link onClick={() => setModal(null)} href="/login" className="mt-2 inline-block px-3 py-1 rounded-lg bg-violet-600 text-white text-xs font-bold">
+                                        Sign In
+                                      </Link>
+                                    )}
                                 </div>
                             </div>
+                            )}
                             <div className="grid grid-cols-2 gap-3 mt-2">
                                 <button onClick={() => { setModal(null); window.location.href = '/store'; }} className="flex flex-col items-center justify-center gap-2 bg-white border border-gray-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
                                     <i className="fa-solid fa-box text-violet-500 text-xl"></i>
