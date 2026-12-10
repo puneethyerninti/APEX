@@ -3,7 +3,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.refundUtilityTransaction = exports.markUtilityManualReview = exports.retryUtilityTransaction = exports.getUtilityTransactions = exports.broadcastMessage = exports.getAllLeads = exports.getAllCharityDonations = exports.updateStoreOrderStatus = exports.getAllStoreOrders = exports.completeTransaction = exports.updateUserWallet = exports.deleteEntity = exports.getAllTransactions = exports.getUsersList = exports.updateUserPortfolio = exports.updateApprovalStatus = exports.getPendingApprovals = exports.getDashboardStats = void 0;
+exports.refundUtilityTransaction = exports.markUtilityManualReview = exports.retryUtilityTransaction = exports.getUtilityTransactions = exports.broadcastMessage = exports.getAllLeads = exports.getAllCharityDonations = exports.updateStoreOrderStatus = exports.getAllStoreOrders = exports.completeTransaction = exports.updateUserWallet = exports.deleteEntity = exports.getAllTransactions = exports.updateUserAccess = exports.getUsersList = exports.updateUserPortfolio = exports.updateApprovalStatus = exports.getPendingApprovals = exports.getDashboardStats = void 0;
+const mongoose_1 = __importDefault(require("mongoose"));
 const AuthSession_1 = __importDefault(require("../models/AuthSession"));
 const MatrimonyPhoto_1 = __importDefault(require("../models/MatrimonyPhoto"));
 const User_1 = __importDefault(require("../models/User"));
@@ -173,7 +174,7 @@ const updateUserPortfolio = async (req, res) => {
 exports.updateUserPortfolio = updateUserPortfolio;
 const getUsersList = async (req, res) => {
     try {
-        const users = await User_1.default.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled vehicleDetails apexPlan apexPlanExpiresAt createdAt').sort({ createdAt: -1 });
+        const users = await User_1.default.find({}, 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled isOnline vehicleDetails currentLocation apexPlan apexPlanExpiresAt createdAt').sort({ createdAt: -1 });
         res.json({ users });
     }
     catch (error) {
@@ -182,6 +183,74 @@ const getUsersList = async (req, res) => {
     }
 };
 exports.getUsersList = getUsersList;
+const updateUserAccess = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose_1.default.isValidObjectId(id)) {
+            return res.status(400).json({ error: 'Invalid user ID' });
+        }
+        const requesterId = req.user?.id;
+        const { role, isDisabled, apexPlan, planDays } = req.body;
+        const target = await User_1.default.findById(id);
+        if (!target) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+        const update = {};
+        if (role !== undefined) {
+            if (!['user', 'driver', 'admin'].includes(role)) {
+                return res.status(400).json({ error: 'Invalid role' });
+            }
+            if (String(id) === String(requesterId) && role !== 'admin') {
+                return res.status(400).json({ error: 'You cannot remove your own admin role.' });
+            }
+            if (target.role === 'driver' && role !== 'driver') {
+                const activeRide = await Ride_1.default.exists({ driverId: target._id, status: { $in: ['searching', 'accepted', 'arrived', 'in_progress'] } });
+                if (activeRide) {
+                    return res.status(409).json({ error: 'Driver has an active trip. Complete or cancel it before changing role.' });
+                }
+                update.isOnline = false;
+            }
+            update.role = role;
+        }
+        if (typeof isDisabled === 'boolean') {
+            if (String(id) === String(requesterId) && isDisabled) {
+                return res.status(400).json({ error: 'You cannot disable your own admin account.' });
+            }
+            update.isDisabled = isDisabled;
+            if (isDisabled)
+                update.isOnline = false;
+        }
+        if (apexPlan !== undefined) {
+            if (!['Free', 'APEX Plus', 'APEX Prime'].includes(apexPlan)) {
+                return res.status(400).json({ error: 'Invalid APEX plan' });
+            }
+            update.apexPlan = apexPlan;
+            update.isPremium = apexPlan !== 'Free';
+            if (apexPlan === 'Free') {
+                update.apexPlanExpiresAt = null;
+            }
+            else {
+                const days = Math.min(3650, Math.max(1, Number(planDays) || 30));
+                update.apexPlanExpiresAt = new Date(Date.now() + days * 86400000);
+            }
+        }
+        if (Object.keys(update).length === 0) {
+            return res.status(400).json({ error: 'No valid access fields provided' });
+        }
+        const updated = await User_1.default.findByIdAndUpdate(id, { $set: update }, { new: true, select: 'name phone email walletBalance portfolioInvested portfolioReturns role isDisabled isOnline vehicleDetails currentLocation apexPlan apexPlanExpiresAt createdAt' });
+        if (update.isDisabled === true) {
+            await AuthSession_1.default.deleteMany({ userId: id });
+            req.app.get('io')?.in('user_' + id).disconnectSockets(true);
+        }
+        req.app.get('io')?.to('admin_room').emit('admin_data_refresh');
+        res.json({ success: true, message: 'User access updated successfully', user: updated });
+    }
+    catch (error) {
+        console.error('Error updating user access:', error);
+        res.status(500).json({ error: 'Server error updating user access' });
+    }
+};
+exports.updateUserAccess = updateUserAccess;
 const getAllTransactions = async (req, res) => {
     try {
         const transactions = await Transaction_1.default.find().populate('user', 'name phone').sort({ createdAt: -1 }).limit(100);

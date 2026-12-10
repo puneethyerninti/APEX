@@ -14,7 +14,9 @@ router.get('/driver/requests', travelsController_1.getDriverRequests);
 router.post('/calculate-fare', travelsController_1.calculateFare);
 router.get('/user/:userId', travelsController_1.getUserBookings);
 router.get('/admin/all', authMiddleware_1.requireAdmin, travelsController_1.getAllBookingsAdmin);
+router.get('/admin/drivers', authMiddleware_1.requireAdmin, travelsController_1.getDriversAdmin);
 router.put('/admin/drivers/:id/vehicle', authMiddleware_1.requireAdmin, travelsController_1.configureDriver);
+router.post('/admin/rides/:id/assign', authMiddleware_1.requireAdmin, travelsController_1.assignRideAdmin);
 router.post('/admin/rides/:id/cancel', authMiddleware_1.requireAdmin, travelsController_1.cancelRideAdmin);
 // Phase 3 Uber-style Rides
 router.post('/rides', travelsController_1.requestRide);
