@@ -82,9 +82,9 @@ export default function Home() {
         const encodedMessage = encodeURIComponent(message);
         const whatsappUrl = `https://wa.me/919494273763?text=${encodedMessage}`;
         
-        window.open(whatsappUrl, '_blank');
+        window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
         if (leadServiceType.includes('PAN')) {
-            window.location.href = 'https://religaredigital.in/pan-service/';
+            window.open('https://religaredigital.in/pan-service/', '_blank', 'noopener,noreferrer');
         }
         
         setIsLeadFormOpen(false);

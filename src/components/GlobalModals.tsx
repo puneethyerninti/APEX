@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/services/api';
@@ -10,6 +11,7 @@ import { assertServiceCheckoutAllowed, digitalCheckoutCategories, digitalCheckou
 import { applyApplicationSession, syncUserProfile } from '@/services/applicationSession';
 
 export default function GlobalModals() {
+    const router = useRouter();
     const [modal, setModal] = useState<string | null>(null);
     const [modalData, setModalData] = useState<any>(null);
     const [checkoutStep, setCheckoutStep] = useState<'methods' | 'qr' | 'processing'>('methods');
@@ -186,6 +188,12 @@ export default function GlobalModals() {
                 };
                 
                 const rzp = new RazorpayCheckout(options);
+                if (typeof rzp.on === 'function') {
+                    rzp.on('payment.failed', (event: any) => {
+                        setCheckoutStep('methods');
+                        window.dispatchEvent(new CustomEvent('showToast', { detail: { message: event?.error?.description || 'Payment failed. Try again.', type: 'error' } }));
+                    });
+                }
                 rzp.open();
         } catch (e: any) {
             console.error("Failed to initialize payment", e);
@@ -290,7 +298,7 @@ export default function GlobalModals() {
                             </div>
                             )}
                             <div className="grid grid-cols-2 gap-3 mt-2">
-                                <button onClick={() => { setModal(null); window.location.href = '/store'; }} className="flex flex-col items-center justify-center gap-2 bg-white border border-gray-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
+                                <button onClick={() => { setModal(null); router.push('/store'); }} className="flex flex-col items-center justify-center gap-2 bg-white border border-gray-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
                                     <i className="fa-solid fa-box text-violet-500 text-xl"></i>
                                     <span className="text-[10px] font-bold text-gray-700">My Orders</span>
                                 </button>
@@ -304,23 +312,23 @@ export default function GlobalModals() {
                                     <i className="fa-solid fa-user-pen text-blue-500 text-xl"></i>
                                     <span className="text-[10px] font-bold text-gray-700">Edit Profile</span>
                                 </button>
-                                <button onClick={() => { setModal(null); window.location.href = '/matrimony'; }} className="flex flex-col items-center justify-center gap-2 bg-white border border-gray-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
+                                <button onClick={() => { setModal(null); router.push('/matrimony'); }} className="flex flex-col items-center justify-center gap-2 bg-white border border-gray-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
                                     <i className="fa-solid fa-heart text-rose-500 text-xl"></i>
                                     <span className="text-[10px] font-bold text-gray-700">Saved Matches</span>
                                 </button>
 
-                                <button onClick={() => { setModal(null); window.location.href = '/academy'; }} className="flex flex-col items-center justify-center gap-2 bg-white border border-gray-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
+                                <button onClick={() => { setModal(null); router.push('/academy'); }} className="flex flex-col items-center justify-center gap-2 bg-white border border-gray-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
                                     <i className="fa-solid fa-graduation-cap text-blue-500 text-xl"></i>
                                     <span className="text-[10px] font-bold text-gray-700">My Courses</span>
                                 </button>
                                 {user?.role === 'admin' && (
-                                    <button onClick={() => { setModal(null); window.location.href = '/admin-dashboard'; }} className="flex flex-col items-center justify-center gap-2 bg-violet-50 border border-violet-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
+                                    <button onClick={() => { setModal(null); router.push('/admin-dashboard'); }} className="flex flex-col items-center justify-center gap-2 bg-violet-50 border border-violet-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
                                         <i className="fa-solid fa-shield-halved text-violet-600 text-xl"></i>
                                         <span className="text-[10px] font-bold text-violet-700">Admin Portal</span>
                                     </button>
                                 )}
                                 {(user?.role === 'driver' || user?.role === 'admin') && (
-                                    <button onClick={() => { setModal(null); window.location.href = '/driver-dashboard'; }} className="flex flex-col items-center justify-center gap-2 bg-green-50 border border-green-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
+                                    <button onClick={() => { setModal(null); router.push('/driver-dashboard'); }} className="flex flex-col items-center justify-center gap-2 bg-green-50 border border-green-100 shadow-sm p-4 rounded-xl hover:shadow-md transition-all">
                                         <i className="fa-solid fa-car text-green-600 text-xl"></i>
                                         <span className="text-[10px] font-bold text-green-700">Driver Mode</span>
                                     </button>

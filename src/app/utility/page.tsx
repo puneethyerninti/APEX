@@ -309,7 +309,8 @@ export default function UtilityPage() {
 
   // Handle plan tap — creates Razorpay order with mobile_recharge category
   const handlePlanPay = async (plan: any) => {
-    if (!user?.uid || !selectedOperator) return;
+    const uid = user?.uid || user?._id;
+    if (!uid || !selectedOperator) return;
     const mobile = formValues['utility_acc_no'] || '';
     if (!mobile || mobile.length !== 10) {
       window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Please enter a valid 10-digit mobile number first', type: 'error' } }));
@@ -321,7 +322,7 @@ export default function UtilityPage() {
       const RazorpayCheckout = await loadRazorpay();
       const orderRes = await api.post('/finance/razorpay/order', {
         amount: numAmount,
-        userId: user.uid,
+        userId: uid,
         category: 'mobile_recharge',
         serviceName: `Recharge ₹${numAmount} - ${selectedOperator.name}`,
         metadata: {
@@ -348,7 +349,7 @@ export default function UtilityPage() {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               amount: numAmount,
-              userId: user.uid
+              userId: uid
             });
             if (verifyRes.data.success) {
               if (verifyRes.data.utilityTransactionId) {
@@ -364,11 +365,17 @@ export default function UtilityPage() {
             setIsPaying(false);
           }
         },
-        prefill: { name: user.name || 'APEX User', contact: user.phone || mobile },
+        prefill: { name: user?.name || 'APEX User', contact: user?.phone || mobile },
         theme: { color: '#2D1B69' },
         modal: { ondismiss: () => setIsPaying(false) }
       };
       const rzp = new RazorpayCheckout(options);
+      if (typeof rzp.on === 'function') {
+        rzp.on('payment.failed', (event: any) => {
+          setIsPaying(false);
+          window.dispatchEvent(new CustomEvent('showToast', { detail: { message: event?.error?.description || 'Recharge payment failed', type: 'error' } }));
+        });
+      }
       rzp.open();
     } catch (error: any) {
       window.dispatchEvent(new CustomEvent('showToast', { detail: { message: error.response?.data?.message || 'Payment gateway failed', type: 'error' } }));
@@ -379,7 +386,8 @@ export default function UtilityPage() {
   // 5. Pay Bill via Razorpay -> Eko
   const handlePayBill = async (billOverride?: any) => {
     const currentBill = billOverride || billInfo;
-    if (!user?.uid || !selectedOperator || !currentBill?.amount) {
+    const uid = user?.uid || user?._id;
+    if (!uid || !selectedOperator || !currentBill?.amount) {
         window.dispatchEvent(new CustomEvent('showToast', { detail: { message: 'Invalid bill information', type: 'error' } }));
         return;
     }
@@ -395,16 +403,16 @@ export default function UtilityPage() {
         const RazorpayCheckout = await loadRazorpay();
         const orderRes = await api.post('/finance/razorpay/order', {
             amount: numAmount,
-            userId: user.uid,
+            userId: uid,
             category: 'bbps_payment',
             serviceName: `BBPS - ${selectedOperator.name}`,
             metadata: {
                 operatorCode: selectedOperator.operator_id,
                 operatorName: selectedOperator.name,
                 utility_acc_no: accountNo,
-                confirmation_mobile_no: user.phone || accountNo,
+                confirmation_mobile_no: user?.phone || accountNo,
                 category: selectedCategory?.operator_category_id || 0,
-                utilitycustomername: currentBill.utilitycustomername || user.name || 'Customer',
+                utilitycustomername: currentBill.utilitycustomername || user?.name || 'Customer',
                 client_ref_id: currentBill.client_ref_id || '',
                 billfetchresponse: currentBill.billfetchresponse,
                 ekoFetchResponse: currentBill.ekoFetchResponse,
@@ -428,7 +436,7 @@ export default function UtilityPage() {
                         razorpay_payment_id: response.razorpay_payment_id,
                         razorpay_signature: response.razorpay_signature,
                         amount: numAmount,
-                        userId: user.uid
+                        userId: uid
                     });
                     
                     if (verifyRes.data.success) {
@@ -449,14 +457,20 @@ export default function UtilityPage() {
                 }
             },
             prefill: {
-                name: user.name || "APEX User",
-                contact: user.phone || ""
+                name: user?.name || "APEX User",
+                contact: user?.phone || ""
             },
             theme: { color: "#2D1B69" },
             modal: { ondismiss: function() { setIsPaying(false); } }
         };
         
         const rzp = new RazorpayCheckout(options);
+        if (typeof rzp.on === 'function') {
+            rzp.on('payment.failed', (event: any) => {
+                setIsPaying(false);
+                window.dispatchEvent(new CustomEvent('showToast', { detail: { message: event?.error?.description || 'Bill payment failed', type: 'error' } }));
+            });
+        }
         rzp.open();
 
     } catch (error) {
@@ -467,7 +481,7 @@ export default function UtilityPage() {
 
   // 6. Direct Pay (for operators that don't support bill fetch)
   const handleDirectPay = async () => {
-    if (!user?.uid || !selectedOperator) return;
+    if (!(user?.uid || user?._id) || !selectedOperator) return;
     
     // Strict Validation
     for (const param of operatorParams) {
