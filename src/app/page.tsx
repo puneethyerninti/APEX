@@ -626,7 +626,7 @@ export default function Home() {
                                 </button>
                             </div>
                             {/* APEX PRIME */}
-                            <div className="plan-card popular p-4 w-48 flex-shrink-0 flex flex-col text-white reveal-zoom delay-300" style={{ background: "linear-gradient(135deg,#1E0E4B,#3B1E8E)" }}>
+                            <div className="plan-card popular p-4 w-52 flex-shrink-0 flex flex-col text-white reveal-zoom delay-300" style={{ background: "linear-gradient(135deg,#1E0E4B,#3B1E8E)" }}>
                                 <div className="flex justify-between items-start mb-0.5">
                                     <div>
                                         <span className="text-[9px] font-black text-yellow-300 uppercase tracking-widest block">APEX Prime</span>
@@ -637,6 +637,9 @@ export default function Home() {
                                 <ul className="space-y-1.5 my-3 flex-1">
                                     <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>VIP Support</li>
                                     <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>Highest Rewards</li>
+                                    <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>Free Cab Registration</li>
+                                    <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>Free Job Service</li>
+                                    <li className="flex items-center gap-1.5 text-[10px] text-white/95"><i className="fa-solid fa-check text-yellow-300 w-3 text-center"></i>Free Matrimonial Services</li>
                                 </ul>
                                 <button onClick={() => triggerPrimeCheckout('APEX Prime', '₹299')} disabled={!digitalPurchases && !(user?.isPremium && user?.apexPlan === 'APEX Prime')} className="w-full bg-gradient-to-r from-yellow-400 to-orange-400 text-gray-900 font-black py-1.5 rounded-lg text-[10px] hover:from-yellow-300 hover:to-orange-300 transition-colors shadow-xs disabled:opacity-70">
                                   {user?.isPremium && user?.apexPlan === 'APEX Prime' ? (digitalPurchases ? 'Extend Prime' : 'Active Prime') : digitalPurchases ? 'Get Prime' : 'Play Billing Soon'}
